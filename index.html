@@ -673,11 +673,15 @@ body:not(.can-edit) .readtoggle{ pointer-events:none; cursor:default; }
 .seal .ring{ animation: seal-spin 90s linear infinite; transform-origin: 50% 50%; }
 @keyframes seal-spin{ to{ transform: rotate(360deg); } }
 h1.title .ka{
-  background: linear-gradient(100deg, var(--gilt-3) 0%, var(--gilt-1) 38%, var(--gilt-2) 55%, var(--gilt-1) 72%, var(--gilt-3) 100%);
+  background: linear-gradient(100deg, var(--gilt-2) 0%, var(--gilt-1) 30%, #fff0c4 48%, var(--gilt-1) 64%, var(--gilt-2) 100%);
   background-size: 220% 100%;
   -webkit-background-clip:text; background-clip:text; color:transparent;
+  text-shadow:none; filter: drop-shadow(0 1px 0 rgba(0,0,0,.25));
   padding-right:.06em;
   animation: gilt-sheen 9s var(--ease) infinite;
+}
+:root[data-theme="day"] h1.title .ka{
+  background-image: linear-gradient(100deg, #5e3c12 0%, #8a5a2b 30%, #c08a3e 48%, #8a5a2b 64%, #5e3c12 100%);
 }
 @keyframes gilt-sheen{ 0%,100%{ background-position: 0% 0; } 50%{ background-position: 100% 0; } }
 
@@ -777,6 +781,12 @@ h1.title .ka{
 .spine-tip i{ color:var(--muted); }
 .hero .caption{ text-align:center; margin-top:12px; font-size:12px; color:var(--muted); font-style:italic; font-family:var(--serif); }
 @media (max-width:720px){
+  .stats{ grid-template-columns: repeat(3, 1fr) !important; gap:8px; }
+  .stat{ padding:12px 12px 14px !important; gap:3px; }
+  .stat .num{ font-size: 30px !important; }
+  .stat .lbl{ font-size:9.5px; letter-spacing:.14em; }
+  .stat .sub{ display:none; }
+  .stat .fill{ left:12px; right:12px; bottom:8px; }
   .shelf{ height:108px; }
   .case{ padding:12px 10px 0; border-width:6px; }
   .plank{ margin: 0 -10px; }
@@ -845,7 +855,7 @@ h1.title .ka{
         <circle cx="50" cy="50" r="41" stroke-width=".6" stroke-dasharray="1.5 3"/>
       </g>
       <circle cx="50" cy="50" r="35" fill="none" stroke="currentColor" stroke-width="1.4"/>
-      <path d="M22 62c6-2 10-7 12-14M78 62c-6-2-10-7-12-14" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <circle cx="50" cy="19.5" r="1.6" fill="currentColor"/>
       <text x="50" y="60" text-anchor="middle" font-family="Iowan Old Style, Palatino, Georgia, serif" font-size="30" font-style="italic" fill="currentColor">N</text>
       <text x="50" y="76" text-anchor="middle" font-family="Iowan Old Style, Palatino, Georgia, serif" font-size="6.5" letter-spacing="2.2" fill="currentColor">EX LIBRIS</text>
     </svg>
@@ -1860,7 +1870,7 @@ function renderShelf(){
   const el = document.getElementById("shelf"); if (!el) return;
   const width = el.clientWidth || window.innerWidth;
   const avg = width < 560 ? 15 : 17;
-  const cap = Math.max(12, Math.floor((width - 70) / avg));
+  const cap = Math.max(16, Math.ceil((width - 30) / (avg - 3)));
   const books = dedupBooks(DATA.books.filter(b => CATEGORY_ORDER.includes(b.category)));
   const picked = books
     .map(b => ({ b, h: hashStr(bookKey(b)) }))
@@ -1880,7 +1890,7 @@ function renderShelf(){
     const h = it.h;
     if (it.p){
       const w = 22, ht = Math.round(tall * .78);
-      if (used + w > width - 60) break; used += w + 2;
+      if (used + w > width - 40) break; used += w + 2;
       html += `<button type="button" class="spine ${it.p.peng}" style="--w:${w}px;--h:${ht}px;--d:${(i++*0.018).toFixed(3)}s" data-t="${esc(it.p.title)}" data-a="${esc(it.p.author)}" data-q="Penguin"><span class="st">PENGUIN</span></button>`;
       continue;
     }
@@ -1889,7 +1899,7 @@ function renderShelf(){
     const [c1, c2] = pal[h % pal.length];
     const w = 11 + (h % 11);
     const ht = Math.round(tall * (0.70 + ((h >>> 8) % 30) / 100));
-    if (used + w > width - 60) break; used += w + 2;
+    if (used + w > width - 40) break; used += w + 2;
     const plain = ((h >>> 4) % 4) === 0 ? " plain" : "";
     const label = w >= 16 ? `<span class="st">${esc(b.title)}</span>` : "";
     html += `<button type="button" class="spine${plain}" style="--w:${w}px;--h:${ht}px;--c1:${c1};--c2:${c2};--d:${(i++*0.018).toFixed(3)}s" data-t="${esc(b.title)}" data-a="${esc(b.author||"")}" data-r="${(b.read==="yes"||b.read===true)?1:0}" data-q="${esc(b.title)}">${label}</button>`;
