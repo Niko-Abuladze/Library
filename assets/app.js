@@ -137,6 +137,12 @@ function route(){
   scene("showStreet"); showView("street"); $("#street").classList.remove("opening", "walking");
 }
 function showView(id){
+  if (document.startViewTransition && state.route && state.route !== id && id !== "street" && state.route !== "street" && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    document.startViewTransition(() => swapView(id)); return;
+  }
+  swapView(id);
+}
+function swapView(id){
   $$(".view").forEach(v => v.classList.toggle("on", v.id === id));
   state.route = id;
   const tc = $('meta[name="theme-color"]'); if (tc) tc.content = id === "street" ? "#0a1020" : id === "room" ? "#0b0d0c" : "#0f2b25";
@@ -194,12 +200,11 @@ function renderReception(){
   const hello = $("#reception .hall-head h2"); if (hello) hello.innerHTML = `<span>Good</span> <span>${h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : "evening"}</span>`;
   $("#quick").innerHTML = ROOMS.map(r => `<a href="#room/${r.id}" style="--c:${r.c}"><i></i>${esc(r.name)} <b>${roomCount(r.id)}</b></a>`).join("");
   $("#directory").innerHTML = FLOORS.map(f => `
-    <div class="floor"><div class="lvl">${f.n === 0 ? "G" : f.n}<small>FLOOR</small></div><div class="rooms">${
-      f.rooms.map(id => {
-        if (id === "reception") return `<div class="door here" style="--c:#4b5a52">${svg("reception")}<b>Reception</b><small>you are here</small><span class="ct">search</span></div>`;
+    <div class="fl"><div class="flh"><span class="fn">0${f.n}</span><span>${f.label}</span></div>${
+      f.rooms.filter(id => id !== "reception").map(id => {
         const r = ROOM[id];
-        return `<a class="door" href="#room/${id}" style="--c:${r.c}">${svg(id)}<b>${esc(r.name)}</b><small>${esc(r.ka)}</small><span class="ct">${roomCount(id)}</span></a>`;
-      }).join("")}</div></div>`).join("");
+        return `<a class="rm" href="#room/${id}" style="--c:${r.c}"><span class="ic">${svg(id)}</span><span class="nm"><b>${esc(r.name)}</b><small>${esc(r.ka)} · ${esc(r.blurb)}</small></span><span class="ct">${roomCount(id)}</span><span class="ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>`;
+      }).join("")}</div>`).join("");
   const other = DATA.books.filter(b => !KNOWN.includes(b.category) && !String(b.category).startsWith("Penguin"));
   const tr = $("#trolley");
   if (other.length){
@@ -361,6 +366,27 @@ function bookSheet(id){
     <div><h4>${esc(b.title)}</h4><div class="by">${esc(b.author || "Author unknown")}</div>${status}
     <dl class="facts">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("")}</dl></div></div>${acts}`);
 }
+/* the book slides off the shelf, turns and opens into the card */
+function pullOut(sp){
+  const id = sp.dataset.k + "@" + sp.dataset.src;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches){ bookSheet(id); return; }
+  const r = sp.getBoundingClientRect(), cs = getComputedStyle(sp);
+  const ghost = document.createElement("div");
+  ghost.className = "ghost";
+  ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--c1:${cs.getPropertyValue("--c1")};--c2:${cs.getPropertyValue("--c2")}`;
+  document.body.appendChild(ghost);
+  sp.style.visibility = "hidden";
+  const tx = innerWidth / 2 - (r.left + r.width / 2), ty = innerHeight * .42 - (r.top + r.height / 2);
+  ghost.animate([
+    { transform: "translate(0,0) rotateY(0deg)", offset: 0 },
+    { transform: `translate(0,-${Math.min(60, r.height * .4)}px) rotateY(0deg)`, offset: .28 },
+    { transform: `translate(${tx}px,${ty}px) rotateY(-80deg) scale(1.6)`, opacity: 1, offset: .8 },
+    { transform: `translate(${tx}px,${ty}px) rotateY(-90deg) scale(1.7)`, opacity: 0 }
+  ], { duration: 620, easing: "cubic-bezier(.3,.7,.2,1)" }).onfinish = () => { ghost.remove(); };
+  setTimeout(() => { bookSheet(id); }, 430);
+  const back = () => { sp.style.visibility = ""; };
+  setTimeout(back, 700);
+}
 function confirmSheet(msg, yes, onYes){
   openSheet(`<h3>${esc(msg)}</h3><p class="lead">This can't be undone.</p><div class="acts"><button class="btn danger" type="button" id="cYes">${esc(yes)}</button><button class="btn" type="button" id="cNo">Keep it</button></div>`);
   $("#cYes").onclick = () => { closeSheet(); onYes(); };
@@ -502,7 +528,7 @@ function hideTip(){ $("#tip").classList.remove("on"); }
 /* ---------------- Events ---------------- */
 document.addEventListener("click", e => {
   const g = e.target.closest("[data-go]"); if (g){ e.preventDefault(); go(g.dataset.go); return; }
-  const sp = e.target.closest(".spine"); if (sp){ hideTip(); bookSheet(sp.dataset.k + "@" + sp.dataset.src); return; }
+  const sp = e.target.closest(".spine"); if (sp){ hideTip(); pullOut(sp); return; }
   const op = e.target.closest("[data-open]"); if (op){ bookSheet(op.dataset.open); return; }
   const chip = e.target.closest("[data-bay]"); if (chip){ const el = document.getElementById(chip.dataset.bay); if (el) el.scrollIntoView({ behavior:"smooth", block:"start" }); return; }
   const rf = e.target.closest("[data-rf]"); if (rf){ state.rf = rf.dataset.rf; $$("#readSeg button").forEach(b => b.setAttribute("aria-pressed", b === rf ? "true" : "false")); applyRoomFilter(); return; }
