@@ -132,9 +132,9 @@ function route(){
   const r = location.hash.slice(1) || "street";
   if (r === "enter"){ openDoors(); return; }
   if (r === "directory"){ showView("reception"); setTimeout(() => $("#dirTitle").scrollIntoView({ behavior:"smooth" }), 60); return; }
-  if (r.startsWith("room/")){ const id = r.split("/")[1]; if (ROOM[id]){ openRoom(id); return; } }
-  if (r === "reception"){ showView("reception"); renderReception(); return; }
-  showView("street"); $("#street").classList.remove("opening");
+  if (r.startsWith("room/")){ const id = r.split("/")[1]; if (ROOM[id]){ scene("pause"); openRoom(id); return; } }
+  if (r === "reception"){ scene("showLobby"); showView("reception"); renderReception(); return; }
+  scene("showStreet"); showView("street"); $("#street").classList.remove("opening", "walking");
 }
 function showView(id){
   $$(".view").forEach(v => v.classList.toggle("on", v.id === id));
@@ -144,9 +144,21 @@ function showView(id){
   if (id !== state.lastRoute) scrollTo(0, 0);
   state.lastRoute = id;
 }
+/* talk to the 3D layer if it loaded; otherwise everything still works flat */
+function scene(fn, arg){ const S = window.LibScene; if (S && S[fn]) { try { S[fn](arg); } catch(e){ console.warn(e); } return true; } return false; }
 function openDoors(){
   showView("street");
   const s = $("#street");
+  if (window.LibScene && !document.documentElement.classList.contains("no-gl")){
+    s.classList.add("walking");
+    window.LibScene.enter(() => {
+      history.replaceState(null, "", "#reception"); route();
+      const f = $("#fade"); f.classList.add("out");
+      requestAnimationFrame(() => document.documentElement.style.setProperty("--fadeIn", "0"));
+      setTimeout(() => f.classList.remove("out"), 1200);
+    });
+    return;
+  }
   if (matchMedia("(prefers-reduced-motion: reduce)").matches){ history.replaceState(null, "", "#reception"); route(); return; }
   s.classList.add("opening");
   setTimeout(() => { history.replaceState(null, "", "#reception"); route(); s.classList.remove("opening"); }, 1900);
@@ -174,12 +186,14 @@ function renderStats(){
   $$('[data-stat="works"]').forEach(n => n.textContent = t.works);
   $$('[data-stat="read"]').forEach(n => n.textContent = t.read);
   $$('[data-stat="wishlist"]').forEach(n => n.textContent = t.wishlist);
-  const st = $("#stepText"); if (st) st.textContent = `${t.works} VOLUMES · EST. MMXXVI`;
 }
 function renderReception(){
   renderStats();
   const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
-  $("#directory").innerHTML = `<div class="crest">BIBLIOTHECA · NIKO</div>` + FLOORS.map(f => `
+  const h = new Date().getHours();
+  const hello = $("#reception .hall-head h2"); if (hello) hello.innerHTML = `<span>Good</span> <span>${h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : "evening"}</span>`;
+  $("#quick").innerHTML = ROOMS.map(r => `<a href="#room/${r.id}" style="--c:${r.c}"><i></i>${esc(r.name)} <b>${roomCount(r.id)}</b></a>`).join("");
+  $("#directory").innerHTML = FLOORS.map(f => `
     <div class="floor"><div class="lvl">${f.n === 0 ? "G" : f.n}<small>FLOOR</small></div><div class="rooms">${
       f.rooms.map(id => {
         if (id === "reception") return `<div class="door here" style="--c:#4b5a52">${svg("reception")}<b>Reception</b><small>you are here</small><span class="ct">search</span></div>`;
@@ -536,6 +550,16 @@ addEventListener("hashchange", route);
 /* ---------------- Boot ---------------- */
 paintStars();
 fitScene();
+/* loader: wait for the 3D scene, but never longer than a few seconds */
+const loaded = () => document.documentElement.classList.add("loaded");
+addEventListener("scene-ready", () => { route(); setTimeout(loaded, 250); });
+addEventListener("scene-failed", () => { document.documentElement.classList.add("no-gl"); loaded(); });
+setTimeout(() => { if (!window.LibScene) document.documentElement.classList.add("no-gl"); loaded(); }, 9000);
+/* swipe up or scroll on the street to walk in */
+let ty = null;
+addEventListener("wheel", e => { if (state.route === "street" && e.deltaY > 30 && !$("#street").classList.contains("walking")) openDoors(); }, { passive: true });
+addEventListener("touchstart", e => { ty = e.touches[0].clientY; }, { passive: true });
+addEventListener("touchend", e => { if (state.route === "street" && ty != null && ty - e.changedTouches[0].clientY > 60 && !$("#street").classList.contains("walking")) openDoors(); ty = null; }, { passive: true });
 renderStats();
 route();
 addEventListener("load", initFirebase, { once: true });

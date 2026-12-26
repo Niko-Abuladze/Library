@@ -21,15 +21,16 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 </head>
 <body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="fade" aria-hidden="true"></div>
+<div id="loader" aria-hidden="true"><div class="lt">Niko's <em>Library</em></div><div class="lbar"><i></i></div></div>
 
 <!-- ======================= STREET ======================= -->
 <section id="street" class="view" aria-label="The library at night">
   <div class="stars" id="stars" aria-hidden="true"></div>
   <div class="ground" aria-hidden="true"></div>
   <div class="street-head">
-    <div class="eyebrow">EX LIBRIS · MMXXVI</div>
-    <h1>Niko's <em>Library</em></h1>
-    <p><span data-stat="works">512</span> volumes under one roof</p>
+    <h1 class="reveal"><span>Niko's</span> <em>Library</em></h1>
   </div>
   <button class="skip" type="button" data-go="reception">Skip to reception</button>
 
@@ -100,11 +101,9 @@
     <!-- portico -->
     <polygon points="296,512 500,420 704,512" fill="#d9ccae"/>
     <polygon points="318,504 500,432 682,504" fill="#b9a883"/>
-    <circle cx="500" cy="476" r="22" fill="#d9ccae" stroke="#8a6a2e" stroke-width="2"/>
-    <text x="500" y="485" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="600" font-size="26" fill="#6b4f20">N</text>
     <rect x="290" y="512" width="420" height="14" fill="#e6dbc1"/>
     <rect x="300" y="526" width="400" height="32" fill="#cdbd9a"/>
-    <text x="500" y="549" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-weight="600" font-size="19" letter-spacing="5" fill="#4a3818">BIBLIOTHECA · NIKO</text>
+    <text x="500" y="549" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-weight="600" font-size="19" letter-spacing="5" fill="#4a3818">NIKO'S LIBRARY</text>
     <rect x="296" y="558" width="408" height="8" fill="#e6dbc1"/>
 
     <!-- doorway -->
@@ -136,7 +135,6 @@
     <rect x="110" y="848" width="780" height="14" fill="#a19170"/>
     <rect x="90" y="862" width="820" height="18" fill="#8b7b5c"/>
     <polygon points="452,820 548,820 650,880 350,880" fill="url(#spill)"/>
-    <text x="500" y="845" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="10" letter-spacing="3" fill="#5a4626" id="stepText">512 VOLUMES · EST. MMXXVI</text>
 
     <!-- lamps -->
     <rect x="117" y="742" width="6" height="140" fill="#1c1a1a"/><rect x="108" y="722" width="24" height="26" rx="3" fill="#2a2420"/><rect x="112" y="726" width="16" height="18" fill="#ffd58a"/>
@@ -150,10 +148,10 @@
     <rect class="door-hit" x="440" y="630" width="120" height="190" fill="transparent" data-go="enter"/>
   </svg>
 
-  <button class="enter" type="button" data-go="enter">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9a8 8 0 0 1 16 0v12"/><path d="M12 21V4"/></svg>
-    Enter the library
-  </button>
+  <div class="enterwrap">
+    <button class="enter" type="button" data-go="enter"><span>Enter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <div class="hint">or swipe up to walk in</div>
+  </div>
 </section>
 
 <!-- ======================= RECEPTION ======================= -->
@@ -161,14 +159,13 @@
   <header class="topbar">
     <button class="pill" type="button" data-go="street" aria-label="Back to the street">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>Street</button>
-    <div class="where">RECEPTION · GROUND FLOOR</div>
+    <div class="where">Reception</div>
     <button class="pill auth" type="button"><span class="dot"></span><span class="authlbl">Sign in</span></button>
   </header>
   <div class="wrap">
     <div class="hall-head">
-      <div class="eyebrow">WELCOME IN</div>
-      <h2>Reception</h2>
-      <p>Ask the desk for any book, or take the stairs to a room.</p>
+      <h2 class="reveal"><span>Good</span> <span>evening</span></h2>
+      <p>Ask for any book, or take the stairs.</p>
     </div>
 
     <div class="desk" aria-hidden="true">
@@ -207,7 +204,8 @@
       <div class="plaque"><button type="button" data-go="room/wishlist"><span class="n" data-stat="wishlist">0</span><span class="l">WANTED</span></button></div>
     </div>
 
-    <div class="section-title" id="dirTitle"><h3>Directory</h3><span>pick a floor, open a door</span></div>
+    <div class="quick" id="quick"></div>
+    <div class="section-title" id="dirTitle"><h3>The building</h3><span>three floors, seven rooms</span></div>
     <div class="building" id="directory"></div>
     <div class="trolley" id="trolley" hidden></div>
 
@@ -255,5 +253,6 @@
 
 <script src="assets/data.js"></script>
 <script src="assets/app.js"></script>
+<script type="module" src="assets/scene.js"></script>
 </body>
 </html>
