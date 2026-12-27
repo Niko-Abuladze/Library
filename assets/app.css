@@ -447,3 +447,21 @@ html:not(.no-gl) #reception .hall-head{padding-top:16svh}
 }
 
 @media (max-width:700px){.skip{top:max(14px,env(safe-area-inset-top));bottom:auto;right:16px}}
+
+/* ===== v6: glass controls, readable lobby text, glass search ===== */
+.topbar{background:linear-gradient(180deg,rgba(10,6,3,.42),rgba(10,6,3,0));backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:0}
+.topbar .where{text-shadow:0 1px 12px rgba(0,0,0,.7)}
+.pill{background:rgba(255,255,255,.12);color:#fff8ea;border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(16px) saturate(1.6);-webkit-backdrop-filter:blur(16px) saturate(1.6);box-shadow:0 8px 24px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.18);text-shadow:0 1px 6px rgba(0,0,0,.35)}
+.pill:hover{background:rgba(255,255,255,.2);border-color:rgba(255,236,200,.5)}
+html:not(.no-gl) #reception{background:linear-gradient(180deg,rgba(18,10,5,.30) 0,rgba(18,10,5,.18) 30svh,rgba(18,10,5,.55) 70svh,rgba(20,13,8,.94) 105svh,#150e08 140svh)}
+#reception .hall-head{position:relative;isolation:isolate}
+#reception .hall-head::before{content:"";position:absolute;z-index:-1;left:50%;top:58%;width:min(900px,140vw);height:150%;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(16,9,4,.66),rgba(16,9,4,.38) 55%,rgba(16,9,4,0));pointer-events:none}
+.hall-head h2{color:#fff6e4;text-shadow:0 2px 4px rgba(0,0,0,.45),0 6px 40px rgba(0,0,0,.6)}
+.hall-head p{color:#f6e8cc;text-shadow:0 1px 3px rgba(0,0,0,.6),0 2px 20px rgba(0,0,0,.6)}
+.figs{text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.ask label{background:linear-gradient(180deg,rgba(40,26,14,.55),rgba(22,14,8,.62));border:1px solid rgba(236,206,140,.45);backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);box-shadow:0 24px 60px -24px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,240,210,.22),0 0 0 6px rgba(236,206,140,.08)}
+.ask label:focus-within{border-color:rgba(240,214,150,.85);box-shadow:0 24px 60px -24px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,240,210,.25),0 0 0 6px rgba(236,206,140,.22)}
+.ask input{color:#fff6e4}
+.ask input::placeholder{color:rgba(255,240,214,.6)}
+.ask svg{color:#e7c98a}
+.ask kbd{color:#e7c98a;border-color:rgba(231,201,138,.5);background:rgba(255,255,255,.06)}
