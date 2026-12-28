@@ -201,7 +201,7 @@ function renderReception(){
   const h = new Date().getHours();
   const hello = $("#reception .hall-head h2"); if (hello) hello.innerHTML = `<span>Good</span> <span>${h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : "evening"}</span>`;
   $("#quick").innerHTML = ROOMS.map(r => `<a href="#room/${r.id}" style="--c:${r.c}"><i></i>${esc(r.name)} <b>${roomCount(r.id)}</b></a>`).join("");
-  $("#directory").innerHTML = FLOORS.map(f => `
+  $("#directory").innerHTML = [...FLOORS].reverse().map(f => `
     <div class="fl"><div class="flh"><span class="fn">0${f.n}</span><span>${f.label}</span></div>${
       f.rooms.filter(id => id !== "reception").map(id => {
         const r = ROOM[id];
