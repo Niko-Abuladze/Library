@@ -310,6 +310,21 @@ function renderRoom(){
     return `<section class="bay" id="bay${i}"><div class="plate">${isCountry && flag(g.name) ? `<span>${flag(g.name)}</span>` : ""}<span>${esc(g.name)}</span><i>${g.items.length}</i></div>${shelvesHTML(spines, width)}</section>`;
   }).join("") : `<div class="empty">This room is empty for now.</div>`;
   applyRoomFilter();
+  requestAnimationFrame(fitShelves);
+}
+/* never let a shelf run past its end: move any spines that don't fit onto a new shelf below */
+function fitShelves(){ $$("#bays .shelfrow").forEach(fitRow); }
+function fitRow(row){
+  let spill = null, guard = 0;
+  while (row.scrollWidth > row.clientWidth + 1 && row.children.length > 1 && guard++ < 400){
+    if (!spill){
+      const plank = document.createElement("div"); plank.className = "plank";
+      spill = document.createElement("div"); spill.className = "shelfrow";
+      row.nextElementSibling.after(spill, plank);
+    }
+    spill.prepend(row.lastElementChild);
+  }
+  if (spill) fitRow(spill);
 }
 function applyRoomFilter(){
   const q = state.rq.trim().toLowerCase(), rf = state.rf;
@@ -572,6 +587,9 @@ document.addEventListener("click", e => {
 document.addEventListener("mouseover", e => { const s = e.target.closest(".spine"); if (s) showTip(s); });
 document.addEventListener("mouseout", e => { if (e.target.closest(".spine")) hideTip(); });
 addEventListener("scroll", hideTip, { passive: true });
+// no pinch or double-tap zoom on phones and iPads (it showed a half-black page)
+["gesturestart", "gesturechange"].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 // one fixed shade over the 3D hall that deepens as you scroll, so nothing tints in bands
 const shadeEl = $("#hallshade");
 function setShade(){ if (!shadeEl) return; const k = Math.min(1, scrollY / (innerHeight * .9)); shadeEl.style.opacity = String(.32 + k * .6); }

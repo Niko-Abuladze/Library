@@ -693,6 +693,7 @@ function resize(){
 }
 addEventListener("resize", resize);
 
+let scS = 0; const coarse = matchMedia("(pointer: coarse)").matches;
 let arriveT = 0, t0 = performance.now(), enterT = 0, enterCb = null, px = 0, py = 0, introT = 0, introDone = false;
 addEventListener("pointermove", e => { px = e.clientX / innerWidth - .5; py = e.clientY / innerHeight - .5; }, { passive: true });
 const P0 = new THREE.Vector3(), L0 = new THREE.Vector3();
@@ -757,7 +758,9 @@ function frame(now){
       bloom.strength = (lowPower ? .45 : .55) + (1 - e) * .5;
       if (a >= 1){ mode = "lobby"; const cb = enterCb; enterCb = null; cb && cb(); }
     } else {
-      const sc = Math.min(1, scrollY / (innerHeight * 1.2));
+      // touch screens keep a still hall while scrolling (smooth and calm); desktop eases toward the scroll
+      const target = coarse ? 0 : Math.min(1, scrollY / (innerHeight * 1.2));
+      scS += (target - scS) * .08; const sc = scS;
       lobbyCam.position.set(Math.sin(t * .1) * 1.2 + px * 1.5, (pt ? 1.9 : 2.4) + sc * 2.6 - py * .6, (pt ? 15 : 13) - sc * 6);
       lobbyCam.lookAt(Math.sin(t * .07) * .8, (pt ? 2.2 : 3.4) + sc * 2, -8);
     }
