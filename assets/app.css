@@ -465,3 +465,28 @@ html:not(.no-gl) #reception{background:linear-gradient(180deg,rgba(18,10,5,.30) 
 .ask input::placeholder{color:rgba(255,240,214,.6)}
 .ask svg{color:#e7c98a}
 .ask kbd{color:#e7c98a;border-color:rgba(231,201,138,.5);background:rgba(255,255,255,.06)}
+
+/* ===== v7 ===== */
+html,body{overscroll-behavior-y:none;background:#120b06}
+.topbar{background:none}
+/* one fixed shade over the hall, only at reception; deepens with scroll */
+#hallshade{position:fixed;inset:0;height:100lvh;z-index:0;pointer-events:none;opacity:.32;display:none;
+  background:radial-gradient(120% 80% at 50% 38%,rgba(14,8,4,.55),rgba(14,8,4,.92) 75%),#0e0804;transition:opacity .25s linear}
+html:not(.no-gl) body:has(#reception.on) #hallshade{display:block}
+html:not(.no-gl) #reception{background:none}
+#reception .hall-head::before{background:radial-gradient(closest-side,rgba(14,8,4,.45),rgba(14,8,4,0))}
+/* read ribbon: a silk bookmark with a gold edge, hanging over the top of the spine */
+.spine .rib{right:5px;top:-6px;width:7px;height:30px;clip-path:polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);
+  background:linear-gradient(90deg,#0f5a3a 0,#22a067 45%,#5fd393 55%,#13744a 100%);
+  box-shadow:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.spine .rib::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#b88a3a,#f2d89a,#b88a3a)}
+/* show on its shelf: the shelf glows, everything else dims, the book lifts out with a tag */
+body.finding #bays .spine:not(.found){filter:brightness(.45) saturate(.6);transition:filter .5s var(--ease)}
+.bay.finding-bay .plate{box-shadow:0 0 0 2px var(--brass-2),0 0 24px rgba(236,210,145,.6)}
+.spine.found{z-index:3;transform:translateY(-18px) scale(1.06);filter:none;box-shadow:0 0 0 2px #f2d89a,0 0 28px 6px rgba(242,216,154,.75),0 18px 30px -10px rgba(0,0,0,.8);animation:foundPulse 1.6s ease-in-out 3}
+@keyframes foundPulse{50%{box-shadow:0 0 0 3px #fff1c8,0 0 44px 12px rgba(242,216,154,.95),0 18px 30px -10px rgba(0,0,0,.8)}}
+.found-tag{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);white-space:nowrap;
+  font:600 12px/1 var(--sans);letter-spacing:.04em;color:#2a1c08;background:linear-gradient(180deg,#f6e2ae,#d9b46a);
+  padding:7px 10px;border-radius:999px;box-shadow:0 8px 20px -8px rgba(0,0,0,.7);writing-mode:horizontal-tb;animation:tagIn .4s var(--ease)}
+.found-tag::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:#d9b46a}
+@keyframes tagIn{from{opacity:0;transform:translate(-50%,6px)}}

@@ -78,6 +78,8 @@ const FLOORS = [
   { n:0, label:"Ground floor", rooms:["reception", "penguin", "wishlist"] }
 ];
 const KNOWN = Object.keys(CAT_ROOM);
+// a book with no known section is shelved in Fiction, so nothing ever waits on a trolley in public
+const isStray = b => !KNOWN.includes(b.category) && !String(b.category || "").startsWith("Penguin");
 
 function totals(){
   const cat = {};
@@ -205,22 +207,17 @@ function renderReception(){
         const r = ROOM[id];
         return `<a class="rm" href="#room/${id}" style="--c:${r.c}"><span class="ic">${svg(id)}</span><span class="nm"><b>${esc(r.name)}</b><small>${esc(r.ka)} · ${esc(r.blurb)}</small></span><span class="ct">${roomCount(id)}</span><span class="ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>`;
       }).join("")}</div>`).join("");
-  const other = DATA.books.filter(b => !KNOWN.includes(b.category) && !String(b.category).startsWith("Penguin"));
-  const tr = $("#trolley");
-  if (other.length){
-    tr.hidden = false;
-    tr.innerHTML = `<b>Returns trolley</b> · ${other.length} book${other.length > 1 ? "s" : ""} still waiting for a room: ` +
-      other.map(b => `<button type="button" data-open="${esc(bookKey(b))}">${esc(b.title)}</button>`).join(", ");
-    other.forEach(b => VIEW_LOOKUP.set(bookKey(b), { b, src:"books", room:null }));
-  } else tr.hidden = true;
+  const other = DATA.books.filter(isStray);
+  $("#trolley").hidden = true;
+  if (other.length) console.info("Books with no section, shelved in Fiction:", other.map(b => b.title));
   doSearch();
 }
 function locate(b, src){
   if (src === "wishlist") return { room:"wishlist", label:"Acquisitions" };
   if (src === "elsewhere") return { room:"read", label:"Reading Room" };
   if (src === "penguin") return { room:"penguin", label:"Penguin Hall" };
-  const id = CAT_ROOM[b.category];
-  if (!id) return { room:null, label:"Returns trolley" };
+  const id = CAT_ROOM[b.category] || (isStray(b) ? "fiction" : null);
+  if (!id) return { room:null, label:"Penguin Hall" };
   const r = ROOM[id];
   const shelf = r.by === "subcategory" ? (b.subcategory || "General") : (b.country || "Unknown");
   return { room:id, label:`${r.name} · ${shelf}` };
@@ -262,7 +259,7 @@ function roomBooks(r){
     ...DATA.elsewhere.map(b => ({ b, src:"elsewhere" }))
   ];
   if (r.kind === "wish") return DATA.wishlist.map(b => ({ b, src:"wishlist" }));
-  return dedup(DATA.books.filter(b => b.category === r.cat)).map(b => ({ b, src:"books" }));
+  return dedup(DATA.books.filter(b => b.category === r.cat || (r.id === "fiction" && isStray(b)))).map(b => ({ b, src:"books" }));
 }
 function openRoom(id){
   const r = ROOM[id];
@@ -474,8 +471,25 @@ function refresh(){
 }
 function runFlash(){
   if (!flashKey) return;
-  const s = $(`#bays .spine[data-k="${CSS.escape(flashKey)}"]`);
-  if (s){ flashKey = ""; s.scrollIntoView({ behavior:"smooth", block:"center" }); s.classList.add("flash"); }
+  const key = flashKey; flashKey = "";
+  // wait for the room to finish appearing, then glide to the shelf and light the book up
+  setTimeout(() => {
+    const s = $(`#bays .spine[data-k="${CSS.escape(key)}"]`);
+    if (!s) return;
+    $$("#bays .spine.found").forEach(x => x.classList.remove("found"));
+    const bay = s.closest(".bay");
+    const plaque = bay && bay.querySelector(".plate span:last-of-type");
+    if (bay) bay.classList.add("finding-bay");
+    setTimeout(() => bay && bay.classList.remove("finding-bay"), 3200);
+    document.body.classList.add("finding");
+    s.scrollIntoView({ behavior:"smooth", block:"center", inline:"center" });
+    s.classList.add("found");
+    const tag = document.createElement("span"); tag.className = "found-tag"; tag.textContent = "Here it is";
+    s.appendChild(tag);
+    if (plaque) toast(`On the ${plaque.textContent.trim()} shelf`);
+    setTimeout(() => { document.body.classList.remove("finding"); }, 3200);
+    setTimeout(() => { s.classList.remove("found"); tag.remove(); }, 6500);
+  }, 650);
 }
 function updateAuth(user){
   const owner = !!(user && user.email && user.email.toLowerCase() === OWNER_EMAIL);
@@ -558,6 +572,10 @@ document.addEventListener("click", e => {
 document.addEventListener("mouseover", e => { const s = e.target.closest(".spine"); if (s) showTip(s); });
 document.addEventListener("mouseout", e => { if (e.target.closest(".spine")) hideTip(); });
 addEventListener("scroll", hideTip, { passive: true });
+// one fixed shade over the 3D hall that deepens as you scroll, so nothing tints in bands
+const shadeEl = $("#hallshade");
+function setShade(){ if (!shadeEl) return; const k = Math.min(1, scrollY / (innerHeight * .9)); shadeEl.style.opacity = String(.32 + k * .6); }
+addEventListener("scroll", setShade, { passive: true }); setShade();
 document.addEventListener("keydown", e => {
   if (e.key === "Escape"){ closeSheet(); return; }
   if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)){

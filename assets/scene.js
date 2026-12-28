@@ -175,6 +175,15 @@ street.add(moonLight);
 
 // the building
 const doors = { l: null, r: null };
+const portal = { rt: new THREE.WebGLRenderTarget(560, 1000, { type: THREE.HalfFloatType }), cam: new THREE.PerspectiveCamera(56, 2.8 / 5, .1, 200), mesh: null, ready: false };
+portal.cam.position.set(0, 3.0, 21.6); portal.cam.lookAt(0, 3.2, -8);
+function renderPortal(){
+  if (!lobby) return;
+  portal.cam.position.x = THREE.MathUtils.clamp(cam.position.x * .04, -.6, .6);
+  portal.cam.lookAt(0, 3.2, -8);
+  renderer.setRenderTarget(portal.rt); renderer.render(lobby, portal.cam); renderer.setRenderTarget(null);
+  portal.ready = true;
+}
 {
   const B = new THREE.Group(); street.add(B); this_ = B;
   // podium & steps
@@ -213,8 +222,10 @@ const doors = { l: null, r: null };
   {
     const w = 2.8, h = 5, r = w / 2;
     const sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.lineTo(-r, h - r); sh.absarc(0, h - r, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.lineTo(-r, 0);
-    const inside = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd08a, emissiveIntensity: 2.4 }));
-    inside.position.set(0, 1.8, 5.7); B.add(inside);
+    const ig = new THREE.ShapeGeometry(sh, 24);
+    { const pa = ig.attributes.position, uv = ig.attributes.uv; for (let i = 0; i < pa.count; i++) uv.setXY(i, (pa.getX(i) + r) / w, pa.getY(i) / h); uv.needsUpdate = true; }
+    portal.mesh = new THREE.Mesh(ig, new THREE.MeshBasicMaterial({ color: 0xffd9a8, map: portal.rt.texture }));
+    portal.mesh.position.set(0, 1.8, 6.02); B.add(portal.mesh);
     const R = r + .45; const outer = new THREE.Shape(); outer.moveTo(-R, 0); outer.lineTo(-R, h - r); outer.absarc(0, h - r, R, Math.PI, 0, true); outer.lineTo(R, 0); outer.lineTo(-R, 0); outer.holes.push(sh);
     const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: .5, bevelEnabled: false, curveSegments: 24 }), M.trim); fr.position.set(0, 1.8, 5.7); B.add(fr);
     const fan = new THREE.Mesh(new THREE.CircleGeometry(r - .05, 32, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0, emissive: 0xffc777, emissiveIntensity: 2.6 }));
@@ -317,17 +328,26 @@ function tree(x, z, s){
 }
 
 // a car that drives past now and then
-const car = new THREE.Group(); street.add(car);
+const cars = [];
 {
-  const body = new THREE.MeshStandardMaterial({ color: 0x5b1620, metalness: .7, roughness: .3 });
-  box(4.2, .7, 1.8, body, 0, .65, 0, car); box(2.3, .6, 1.6, new THREE.MeshStandardMaterial({ color: 0x0c0f14, metalness: .8, roughness: .15 }), -.2, 1.25, 0, car);
-  const wheel = new THREE.CylinderGeometry(.34, .34, .25, 16); wheel.rotateX(Math.PI / 2);
-  for (const [x, z] of [[-1.35, .85], [1.35, .85], [-1.35, -.85], [1.35, -.85]]){ const w = new THREE.Mesh(wheel, M.iron); w.position.set(x, .34, z); car.add(w); }
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x0c0f14, metalness: .8, roughness: .15 });
   const head = new THREE.MeshStandardMaterial({ color: 0, emissive: 0xfff2d0, emissiveIntensity: 4 });
   const tail = new THREE.MeshStandardMaterial({ color: 0, emissive: 0xff2a1a, emissiveIntensity: 3 });
-  for (const z of [-.6, .6]){ box(.08, .18, .32, head, 2.12, .72, z, car); box(.08, .14, .3, tail, -2.12, .75, z, car); }
-  const beam = new THREE.SpotLight(0xfff0d0, 60, 22, .5, .6, 1.5); beam.position.set(2.2, .8, 0); beam.target.position.set(10, 0, 0); car.add(beam); car.add(beam.target);
-  car.position.set(-80, 0, 27);
+  const wheel = new THREE.CylinderGeometry(.34, .34, .25, 16); wheel.rotateX(Math.PI / 2);
+  const paints = [0x5b1620, 0x1d3f6e, 0xe9e4d8, 0x2f5a3a, 0xd9a441];
+  paints.forEach((paint, i) => {
+    const car = new THREE.Group(); street.add(car);
+    const body = new THREE.MeshStandardMaterial({ color: paint, metalness: .6, roughness: .32 });
+    const long = i % 2 ? 4.6 : 4.2;
+    box(long, .7, 1.8, body, 0, .65, 0, car); box(long * .55, .6, 1.6, glassM, -.2, 1.25, 0, car);
+    for (const [x, z] of [[-1.35, .85], [1.35, .85], [-1.35, -.85], [1.35, -.85]]){ const w = new THREE.Mesh(wheel, M.iron); w.position.set(x, .34, z); car.add(w); }
+    for (const z of [-.6, .6]){ box(.08, .18, .32, head, long / 2 + .02, .72, z, car); box(.08, .14, .3, tail, -long / 2 - .02, .75, z, car); }
+    if (i === 0){ const beam = new THREE.SpotLight(0xfff0d0, 60, 22, .5, .6, 1.5); beam.position.set(2.2, .8, 0); beam.target.position.set(10, 0, 0); car.add(beam); car.add(beam.target); }
+    const dir = i % 2 ? -1 : 1;
+    car.rotation.y = dir > 0 ? 0 : Math.PI;
+    car.position.set(-200, 0, dir > 0 ? 28.4 : 25.6);
+    cars.push({ car, dir, period: 13 + i * 2.3, offset: i * 4.1 });
+  });
 }
 
 // fireflies
@@ -441,15 +461,15 @@ const snow = (() => {
 let lobby = null, lobbyCam = null;
 function buildLobby(){
   const S = new THREE.Scene(); this_ = S;
-  S.background = new THREE.Color(0x1c130b);
-  S.environment = envTex; S.environmentIntensity = .32;
+  S.background = new THREE.Color(0x140d07);
+  S.environment = envTex; S.environmentIntensity = .16;
   const rugT = canvasTex(512, 1024, (g, w, h) => { g.fillStyle = "#5a1620"; g.fillRect(0, 0, w, h); g.strokeStyle = "#c9a45c"; g.lineWidth = 10; g.strokeRect(24, 24, w - 48, h - 48); g.lineWidth = 3; g.strokeRect(48, 48, w - 96, h - 96);
     g.fillStyle = "rgba(201,164,92,.35)"; for (let y = 120; y < h - 100; y += 90){ g.beginPath(); g.moveTo(w / 2, y - 30); g.lineTo(w / 2 + 40, y); g.lineTo(w / 2, y + 30); g.lineTo(w / 2 - 40, y); g.fill(); } noise(g, w, h, 20, true); });
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(5, 16), new THREE.MeshStandardMaterial({ map: rugT, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(0, .015, 6); rug.receiveShadow = true; S.add(rug);
-  S.fog = new THREE.Fog(0x1c130b, 26, 70);
+  S.fog = new THREE.Fog(0x140d07, 22, 62);
   // honey oak planks
   const marble = canvasTex(1024, 1024, (g, w, h) => {
-    const tones = ["#b98652", "#a87545", "#c4915c", "#9d6c3f", "#b07c4a"];
+    const tones = ["#6e4024", "#5e351d", "#7a4829", "#52301a", "#684024"];
     for (let x = 0; x < w; x += 64){ let y = -rand() * 400; while (y < h){ const L = 260 + rand() * 300; g.fillStyle = tones[(rand() * tones.length) | 0]; g.fillRect(x, y, 64, L);
       for (let k = 0; k < 6; k++){ g.strokeStyle = `rgba(80,45,20,${.05 + rand() * .08})`; g.lineWidth = 1 + rand() * 2; g.beginPath(); const xx = x + 6 + rand() * 52; g.moveTo(xx, y); g.bezierCurveTo(xx + (rand() - .5) * 10, y + L / 3, xx + (rand() - .5) * 10, y + L * .66, xx, y + L); g.stroke(); }
       g.fillStyle = "rgba(60,32,14,.55)"; g.fillRect(x, y, 64, 2); y += L; }
@@ -458,16 +478,16 @@ function buildLobby(){
   }, [3, 5]);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 44), new THREE.MeshStandardMaterial({ map: marble, roughness: .32, metalness: 0 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
-  const wallM = new THREE.MeshStandardMaterial({ color: 0xe6d6b8, roughness: .85 });
+  const wallM = new THREE.MeshStandardMaterial({ color: 0x4a1d15, roughness: .85 });
   const panel = new THREE.MeshStandardMaterial({ color: 0x0f2b24, roughness: .7 });
   box(.4, 14, 44, wallM, -12, 7, 0); box(.4, 14, 44, wallM, 12, 7, 0); box(24, 14, .4, wallM, 0, 7, -22);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(24, 44), new THREE.MeshStandardMaterial({ color: 0xf2e8d4, roughness: .9 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = 14; S.add(ceil);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(24, 44), new THREE.MeshStandardMaterial({ color: 0x6e5539, roughness: .9 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = 14; S.add(ceil);
   // coffers
   for (let z = -20; z <= 20; z += 4) box(24, .4, .3, new THREE.MeshStandardMaterial({ color: 0x8a6a2e, metalness: .7, roughness: .4 }), 0, 13.8, z);
   // skylight
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(6, 18), new THREE.MeshStandardMaterial({ color: 0, emissive: 0xfff1d6, emissiveIntensity: .9 })); sky.rotation.x = Math.PI / 2; sky.position.set(0, 13.7, -4); S.add(sky);
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(6, 18), new THREE.MeshStandardMaterial({ color: 0, emissive: 0xffe6c0, emissiveIntensity: .32 })); sky.rotation.x = Math.PI / 2; sky.position.set(0, 13.7, -4); S.add(sky);
   // bookcases with books, two levels (ground + gallery)
-  const caseM = new THREE.MeshStandardMaterial({ color: 0x9c6a38, roughness: .5 });
+  const caseM = new THREE.MeshStandardMaterial({ color: 0x5e3119, roughness: .42, metalness: .05 });
   const bookGeo = new THREE.BoxGeometry(1, 1, 1);
   const bookMat = new THREE.MeshStandardMaterial({ roughness: .7 });
   const N = 2600, books = new THREE.InstancedMesh(bookGeo, bookMat, N); let bi = 0;
@@ -560,8 +580,8 @@ function buildLobby(){
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(6, 6, 1); g.add(gl);
     chand.push(g);
   }
-  S.add(new THREE.HemisphereLight(0xfff0d8, 0x5a3a1e, 1.25));
-  const sun = new THREE.DirectionalLight(0xffe2b0, 1.4); sun.position.set(-8, 16, 10); sun.target.position.set(2, 0, -4); S.add(sun); S.add(sun.target);
+  S.add(new THREE.HemisphereLight(0xffe8c8, 0x3a2412, .55));
+  const sun = new THREE.DirectionalLight(0xffd9a0, .5); sun.position.set(-8, 16, 10); sun.target.position.set(2, 0, -4); S.add(sun); S.add(sun.target);
   // wooden arches receding down the hall
   for (const z of [9, -1.5]){
     const W = 8.3, sp = 7.2, rr = 5.6;
@@ -570,6 +590,27 @@ function buildLobby(){
     const a = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .9, bevelEnabled: true, bevelSize: .08, bevelThickness: .08, bevelSegments: 2, curveSegments: 32 }), caseM);
     a.position.set(0, 0, z); a.castShadow = a.receiveShadow = true; S.add(a);
     const key = box(.9, 1.1, 1.1, M.brass, 0, sp + rr - .15, z + .45);
+  }
+  // a cosy corner: leather armchairs, a little round table and two globes
+  {
+    const leather = new THREE.MeshStandardMaterial({ color: 0x6a2412, roughness: .45, metalness: .05 });
+    for (const sx of [-1, 1]){
+      const g = new THREE.Group(); g.position.set(sx * 5.4, 0, 15.2); g.rotation.y = sx * -.6; S.add(g); this_ = g;
+      box(1.3, .5, 1.2, leather, 0, .45, 0); box(1.3, 1.1, .3, leather, 0, 1.15, -.5);
+      for (const ax of [-.62, .62]) box(.26, .75, 1.2, leather, ax, .72, 0);
+      for (const qx of [-.55, .55]) for (const qz of [-.5, .5]) box(.08, .2, .08, M.brass, qx, .1, qz);
+      this_ = S;
+      // globe on a wooden stand
+      const gx = sx * 7.6, gz = 12.4;
+      const globeT = canvasTex(512, 256, (c, w, h) => { c.fillStyle = "#c9b27a"; c.fillRect(0, 0, w, h); c.fillStyle = "#6f8a5a"; for (let i = 0; i < 14; i++){ c.beginPath(); c.ellipse(rand() * w, 30 + rand() * (h - 60), 20 + rand() * 50, 12 + rand() * 30, rand() * 3, 0, 7); c.fill(); } c.strokeStyle = "rgba(80,50,20,.4)"; for (let x = 0; x < w; x += 32){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let y = 0; y < h; y += 32){ c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } noise(c, w, h, 10); });
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(.55, 32, 20), new THREE.MeshStandardMaterial({ map: globeT, roughness: .35 })); globe.position.set(gx, 1.55, gz); globe.rotation.z = .4; S.add(globe);
+      const mer = new THREE.Mesh(new THREE.TorusGeometry(.62, .025, 8, 48), M.brass); mer.position.copy(globe.position); mer.rotation.y = Math.PI / 2; mer.rotation.x = .4; S.add(mer);
+      box(.1, .9, .1, M.wood, gx, .55, gz); box(.8, .06, .8, M.wood, gx, .1, gz);
+    }
+    const tbl = new THREE.Mesh(new THREE.CylinderGeometry(.7, .7, .08, 32), M.wood); tbl.position.set(-6.9, .9, 16.6); S.add(tbl);
+    box(.12, .85, .12, M.wood, -6.9, .45, 16.6);
+    const lampS = new THREE.Mesh(new THREE.CylinderGeometry(.16, .3, .3, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x7a2a18, emissive: 0xffa860, emissiveIntensity: .8, side: THREE.DoubleSide })); lampS.position.set(-6.9, 1.45, 16.6); S.add(lampS);
+    const cl = new THREE.PointLight(0xffb066, 8, 7, 2); cl.position.set(-6.9, 1.5, 16.6); S.add(cl);
   }
   // long reading tables with green lamps, like an old reading room
   for (const sx of [-1, 1]) for (const z of [5.2, -8]){
@@ -671,7 +712,7 @@ function frame(now){
     for (let i = 0; i < snow.n; i++){ let y = sp.getY(i) - snow.spd[i] * .03; if (y < 0) y = 30; sp.setY(i, y); sp.setX(i, sp.getX(i) + Math.sin(t * .6 + i) * .004); }
     sp.needsUpdate = true;
     // car: drives by every ~16 s
-    const ct = (t % 16) / 16; car.position.x = -90 + ct * 180; car.visible = ct < .9;
+    cars.forEach(c => { const ct = ((t + c.offset) % c.period) / c.period; c.car.position.x = c.dir * (-90 + ct * 180); });
     if (mode === "intro"){
       const k = Math.min(1, (now - introT) / 4200), e = 1 - Math.pow(1 - k, 3);
       cam.position.set(lerp(-26, F.pos.x, e), lerp(34, F.pos.y, e), lerp(F.pos.z + 40, F.pos.z, e));
@@ -692,13 +733,14 @@ function frame(now){
       else if (k < .72){ const e = ease((k - .5) / .22); p = B.clone().lerp(C, e); l = new THREE.Vector3(0, 4.2, 6).lerp(new THREE.Vector3(0, 3.4, 0), e); }
       else { const e = ease((k - .72) / .28); p = C.clone().lerp(D, e); l = new THREE.Vector3(0, 3.4, 0).lerp(new THREE.Vector3(0, 3.1, -10), e); }
       cam.position.copy(p); cam.lookAt(l);
+      if (k > .3) renderPortal();
       const open = Math.min(1, Math.max(0, (k - .42) / .3));
       const ang = ease(open) * 1.75;
       doors.l.rotation.y = ang; doors.r.rotation.y = -ang;
       // at the threshold, step through into the lobby itself
       if (k >= .84){
         if (!lobby){ lobby = buildLobby(); resize(); }
-        active = "lobby"; setupComposer(lobby, lobbyCam); mode = "arrive"; arriveT = now; lobbyCam.position.set(0, 3.2, 26); lobbyCam.lookAt(0, 3.4, -8);
+        active = "lobby"; setupComposer(lobby, lobbyCam); mode = "arrive"; arriveT = now; lobbyCam.position.set(0, 3.0, 21.6); lobbyCam.lookAt(0, 3.2, -8);
       }
     }
     composer.render();
@@ -710,9 +752,9 @@ function frame(now){
     if (mode === "arrive"){
       // walk in from the vestibule, through the inner doors, to the middle of the hall
       const a = Math.min(1, (now - arriveT) / 2100), e = 1 - Math.pow(1 - a, 3);
-      lobbyCam.position.set(lerp(0, Math.sin(t * .1) * 1.2, e), lerp(3.2, pt ? 1.9 : 2.4, e), lerp(26, pt ? 15 : 13, e));
-      lobbyCam.lookAt(lerp(0, Math.sin(t * .07) * .8, e), lerp(3.4, pt ? 2.2 : 3.4, e), -8);
-      bloom.strength = (lowPower ? .5 : .65) + (1 - e) * 1.4;
+      lobbyCam.position.set(lerp(0, Math.sin(t * .1) * 1.2, e), lerp(3.0, pt ? 1.9 : 2.4, e), lerp(21.6, pt ? 15 : 13, e));
+      lobbyCam.lookAt(lerp(0, Math.sin(t * .07) * .8, e), lerp(3.2, pt ? 2.2 : 3.4, e), -8);
+      bloom.strength = (lowPower ? .45 : .55) + (1 - e) * .5;
       if (a >= 1){ mode = "lobby"; const cb = enterCb; enterCb = null; cb && cb(); }
     } else {
       const sc = Math.min(1, scrollY / (innerHeight * 1.2));
@@ -761,7 +803,7 @@ if (document.fonts && document.fonts.load){
 // warm up shaders so the first frame doesn't stutter
 renderer.compile(street, cam);
 // build the lobby quietly in the background so walking in never stutters
-setTimeout(() => { try { if (!lobby){ lobby = buildLobby(); resize(); renderer.compile(lobby, lobbyCam); } } catch (e) { console.warn(e); } }, 2500);
+setTimeout(() => { try { if (!lobby){ lobby = buildLobby(); resize(); renderer.compile(lobby, lobbyCam); } renderPortal(); } catch (e) { console.warn(e); } }, 2500);
 
 window.LibScene = { showStreet, showLobby, pause, enter, ready: true };
 window.dispatchEvent(new Event("scene-ready"));
