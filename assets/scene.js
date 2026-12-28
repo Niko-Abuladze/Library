@@ -663,6 +663,8 @@ const GradeShader = {
     }`
 };
 function setupComposer(scene, camera){
+  // free the old render targets and bloom buffers before making new ones
+  if (composer){ try { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom && bloom.dispose(); } catch(e){} }
   const pr = renderer.getPixelRatio();
   const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType, samples: lowPower ? 2 : 4 });
   composer = new EffectComposer(renderer, rt);
@@ -691,15 +693,30 @@ function resize(){
   if (lobbyCam){ lobbyCam.aspect = w / h; lobbyCam.fov = w / h < .9 ? 62 : 50; lobbyCam.updateProjectionMatrix(); }
   if (composer) composer.setSize(w, h);
 }
-addEventListener("resize", resize);
+addEventListener("resize", () => { resize(); if (canvas.classList.contains("on")) start(); });
+/* Safari can drop the 3D context when memory is short: show the drawn street meanwhile and rebuild */
+canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); running = false; document.documentElement.classList.add("no-gl"); }, false);
+canvas.addEventListener("webglcontextrestored", () => {
+  document.documentElement.classList.remove("no-gl");
+  setupComposer(active === "lobby" && lobby ? lobby : street, active === "lobby" && lobby ? lobbyCam : cam);
+  if (canvas.classList.contains("on")) start();
+}, false);
 
 let scS = 0; const coarse = matchMedia("(pointer: coarse)").matches;
 let arriveT = 0, t0 = performance.now(), enterT = 0, enterCb = null, px = 0, py = 0, introT = 0, introDone = false;
 addEventListener("pointermove", e => { px = e.clientX / innerWidth - .5; py = e.clientY / innerHeight - .5; }, { passive: true });
 const P0 = new THREE.Vector3(), L0 = new THREE.Vector3();
+/* the lobby behind Reception doesn't need 60 frames a second: desktop draws it at 30,
+   and touch screens draw it still once the walk-in has finished (saves battery and heat) */
+let lastDraw = 0, stillFrames = 0;
 function frame(now){
   if (!running) return;
   requestAnimationFrame(frame);
+  if (active === "lobby" && mode === "lobby"){
+    if (coarse){ if (++stillFrames > 4){ running = false; return; } }
+    else if (now - lastDraw < 31) return;
+  } else stillFrames = 0;
+  lastDraw = now;
   const t = (now - t0) / 1000;
   if (grade) grade.uniforms.t.value = t % 10;
   if (active === "street"){
@@ -768,7 +785,7 @@ function frame(now){
   }
 }
 
-function start(){ if (!running){ running = true; t0 = performance.now() - 1000; requestAnimationFrame(frame); } }
+function start(){ stillFrames = 0; if (!running){ running = true; if (!t0) t0 = performance.now() - 1000; requestAnimationFrame(frame); } }
 function pause(){ running = false; canvas.classList.remove("on"); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) running = false; else if (canvas.classList.contains("on")) start(); });
 

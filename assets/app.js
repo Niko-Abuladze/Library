@@ -14,7 +14,9 @@ const store = {
 };
 
 /* ---------------- Data ---------------- */
-const SNAP = window.LIB_SNAPSHOT || {};
+/* start from the last live copy this device saw; the built-in snapshot is only the fallback */
+const LAST = (() => { try { const v = JSON.parse(localStorage.getItem("lib-last") || "null"); return v && Array.isArray(v.books) && v.books.length ? v : null; } catch(e){ return null; } })();
+const SNAP = LAST || window.LIB_SNAPSHOT || {};
 const DATA = {
   books: SNAP.books || [], wishlist: SNAP.wishlist || [], elsewhere: SNAP.elsewhere || [],
   penguin: SNAP.penguin || { classic: [], modern: [] }
@@ -36,6 +38,16 @@ function ensureUids(){
 }
 ensureUids();
 const findByUid = uid => { for (const k of ["books", "wishlist", "elsewhere"]){ const i = DATA[k].findIndex(b => b.uid === uid); if (i >= 0) return { list: k, i, b: DATA[k][i] }; } return null; };
+/* surname for sorting: the owner's own field if set, else the last word of the first author */
+const NO_AUTHOR = /^(ავტორი უცნობია|ანონიმური|უცნობი|anonymous|unknown)$/i;
+function surnameOf(b){
+  if (b.surname) return b.surname;
+  const first = String(b.author || "").split(/[;,&]| და | and /)[0].trim();
+  if (!first || NO_AUTHOR.test(first)) return "\uffff";
+  const w = first.replace(/\(.*?\)/g, "").trim().split(/\s+/);
+  return w[w.length - 1] || first;
+}
+const byAuthor = (x, y) => toLatin(surnameOf(x)).localeCompare(toLatin(surnameOf(y)), "en") || (x.author || "").localeCompare(y.author || "", ["ka", "en"]) || (x.title || "").localeCompare(y.title || "", ["ka", "en"]);
 function hashStr(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 /* Collapse rows that share title+author: series rows = one work, otherwise ×N copies */
@@ -56,6 +68,20 @@ const CC = {"აშშ":"US","ამერიკა":"US","დიდი ბრ�
 const flag = c => { const cc = CC[(c || "").trim()]; return cc ? cc.replace(/./g, x => String.fromCodePoint(127397 + x.charCodeAt(0))) : ""; };
 const LANG_NAME = { ka:"ქართული", en:"English", es:"Español", ru:"Русский", fr:"Français", de:"Deutsch", it:"Italiano" };
 function looksLatin(s){ const c = (s || "").replace(/[—–'"…•·’‘“”]/g, ""); return /[A-Za-z]/.test(c) && !/[\u0400-\u052F\u10A0-\u10FF\u4E00-\u9FFF\u3040-\u30FF\u0590-\u06FF]/.test(c); }
+/* search across alphabets: Georgian is spelled out in Latin letters and both sides are
+   squashed to a loose sound key, so "zweig" finds ცვაიგი and "hemingway" finds ჰემინგუეი */
+const KA_LAT = {"ა":"a","ბ":"b","გ":"g","დ":"d","ე":"e","ვ":"v","ზ":"z","თ":"t","ი":"i","კ":"k","ლ":"l","მ":"m","ნ":"n","ო":"o","პ":"p","ჟ":"zh","რ":"r","ს":"s","ტ":"t","უ":"u","ფ":"p","ქ":"k","ღ":"gh","ყ":"q","შ":"sh","ჩ":"ch","ც":"ts","ძ":"dz","წ":"ts","ჭ":"ch","ხ":"kh","ჯ":"j","ჰ":"h"};
+const RU_LAT = {"а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"i","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"kh","ц":"ts","ч":"ch","ш":"sh","щ":"sh","ъ":"","ы":"i","ь":"","э":"e","ю":"iu","я":"ia"};
+const fold = s => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const toLatin = s => fold(s).replace(/[\u10D0-\u10F0\u0430-\u044F\u0451]/g, c => KA_LAT[c] ?? RU_LAT[c] ?? c);
+function loose(s){
+  return toLatin(s)
+    .replace(/sch/g, "sh").replace(/ph/g, "p").replace(/th/g, "t").replace(/ck/g, "k").replace(/x/g, "ks")
+    .replace(/kh/g, "k").replace(/gh/g, "g").replace(/dz|tz|ts/g, "s").replace(/z/g, "s")
+    .replace(/c(?=[eiy])/g, "s").replace(/c(?!h)/g, "k").replace(/q/g, "k").replace(/f/g, "p")
+    .replace(/[wv]/g, "u").replace(/y/g, "i").replace(/ei|ey|ay/g, "ai").replace(/oo|ou/g, "u").replace(/iu/g, "u")
+    .replace(/([^scz])h/g, "$1").replace(/^h/, "").replace(/(.)\1+/g, "$1").replace(/[^a-z0-9 ]+/g, " ");
+}
 const langOf = b => (b.lang ? b.lang : (looksLatin(b.title) ? "en" : "ka"));
 
 /* ---------------- The building ---------------- */
@@ -103,12 +129,15 @@ function totals(){
   const readOwned = DATA.books.filter(isRead).length;
   return { works, read: readOwned + DATA.elsewhere.length, wishlist: DATA.wishlist.length, cat };
 }
+/* every count on the site counts copies on the shelves: a book you own twice counts twice,
+   a three-volume set counts three times, and the read and wish lists count their entries */
+const copiesOf = x => (x.b && x.b._uids ? x.b._uids.length : 1);
 function roomCount(id){
   const r = ROOM[id];
   if (r.kind === "read") return DATA.books.filter(isRead).length + DATA.elsewhere.length;
   if (r.kind === "wish") return DATA.wishlist.length;
   if (r.kind === "penguin") return DATA.penguin.classic.length + DATA.penguin.modern.length;
-  return DATA.books.filter(b => b.category === r.cat).length;
+  return DATA.books.filter(b => b.category === r.cat || (r.id === "fiction" && isStray(b))).length;
 }
 
 /* ---------------- Spines ---------------- */
@@ -123,11 +152,21 @@ function spineHTML(b, opt = {}){
   let w = Math.round(Math.min(40, Math.max(20, 17 + t.length * .42 + (h % 7))));
   let ht = Math.round(128 + ((h >>> 7) % 46));
   if (phone){ w = Math.round(w * .86); ht = Math.round(ht * .84); }
-  if (opt.cls && opt.cls.includes("peng")){ w = phone ? 17 : 20; ht = phone ? 118 : 140; }
+  if (opt.cls && opt.cls.includes("peng")){ w = 24; ht = phone ? 118 : 140; }
+  // long titles get a slightly wider spine and wrap onto two lines, so more of the title shows
+  let two = "";
+  if (t.length > 14 && !(opt.cls && opt.cls.includes("peng"))){ w = Math.max(w, phone ? 28 : 32); two = " two"; }
   const flat = ((h >>> 3) % 5) === 0 ? " flat" : "";
   const ini = (b.author || "").replace(/[^\p{L}\s.]/gu, "").split(/\s+/).filter(Boolean).map(x => x[0]).slice(-2).join("");
   const rib = opt.ribbon !== false && isRead(b) ? '<i class="rib"></i>' : "";
-  return { w: w + 2, html: `<button type="button" class="spine${flat} ${opt.cls || ""}" style="--w:${w}px;--h:${ht}px;--c1:${c1};--c2:${c2}" data-k="${esc(k)}" data-src="${opt.src || "books"}" data-t="${esc(t)}" data-a="${esc(b.author || "")}" aria-label="${esc(t)}${b.author ? ", " + esc(b.author) : ""}"><span class="t">${esc(t)}</span><span class="a">${esc(ini)}</span>${rib}</button>` };
+  return { w: w + 2, html: `<button type="button" class="spine${flat}${two} ${opt.cls || ""}" style="--w:${w}px;--h:${ht}px;--c1:${c1};--c2:${c2}" data-k="${esc(k)}" data-src="${opt.src || "books"}" data-t="${esc(t)}" data-a="${esc(b.author || "")}" aria-label="${esc(t)}${b.author ? ", " + esc(b.author) : ""}"><span class="t">${esc(t)}</span><span class="a">${esc(ini)}</span>${rib}</button>` };
+}
+/* the same books as a plain list: title, author, read */
+function listHTML(items){
+  return `<ol class="blist">${items.map(x => {
+    const b = x.b, k = bookKey(b), n = copiesOf(x);
+    return `<li><button type="button" class="li spine-like" data-k="${esc(k)}" data-src="${x.src}" data-open="${esc(k + "@" + x.src)}"><b>${esc(b.title)}</b><span>${esc(b.author || "Author unknown")}${n > 1 && !b.series ? " · ×" + n : ""}${b.series ? " · vol. " + esc(b.series) : ""}</span>${x.src === "elsewhere" ? '<em class="away">read elsewhere</em>' : x.src === "wishlist" ? '<em class="want">wanted</em>' : isRead(b) ? '<em class="ok">read</em>' : ""}</button></li>`;
+  }).join("")}</ol>`;
 }
 /* Lay spines into shelf rows that fit the bookcase width */
 function shelvesHTML(spines, width){
@@ -142,7 +181,7 @@ function shelvesHTML(spines, width){
 }
 
 /* ---------------- State & routing ---------------- */
-const state = { route: "street", room: null, rq: "", rf: "all", lastRoute: "" };
+const state = { route: "street", room: null, rq: "", rf: "all", lastRoute: "", view: store.get("lib-view", "shelf") };
 let VIEW_LOOKUP = new Map();   // key -> book info for the sheet
 function go(r){ if (location.hash.slice(1) === r) route(); else location.hash = r; }
 function route(){
@@ -242,7 +281,21 @@ function hl(s, q){
   const i = s.toLowerCase().indexOf(q); if (i < 0) return esc(s);
   return esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + q.length)) + "</mark>" + esc(s.slice(i + q.length));
 }
-const hay = b => `${b.title || ""} ${b.author || ""} ${b.country || ""} ${b.subcategory || ""} ${b.notes || ""}`.toLowerCase();
+const hayRaw = b => `${b.title || ""} ${b.origTitle || ""} ${b.author || ""} ${b.authorLatin || ""} ${b.country || ""} ${b.subcategory || ""} ${b.translator || ""} ${b.publisher || ""} ${b.notes || ""}`;
+const HAY = new WeakMap();
+function hayOf(b){ let h = HAY.get(b); if (!h){ const raw = hayRaw(b); h = { f: fold(raw), l: " " + loose(raw).replace(/\s+/g, " ") }; HAY.set(b, h); } return h; }
+/* does book b match query q (already trimmed)? exact text first, then the loose cross-alphabet key */
+function matches(b, q){
+  const h = hayOf(b), fq = fold(q);
+  if (h.f.includes(fq)) return true;
+  const lq = loose(q).trim();
+  if (lq.length < 3) return false;
+  if (h.l.includes(lq)) return true;
+  // silent endings in French and other names: "dumas" is დიუმა
+  const cut = lq.replace(/[sxte]$/, "");
+  return cut !== lq && cut.length >= 3 && h.l.includes(cut);
+}
+const hay = b => hayOf(b).f;
 function doSearch(){
   const q = ($("#askq").value || "").trim().toLowerCase();
   const out = $("#results");
@@ -253,7 +306,7 @@ function doSearch(){
   DATA.elsewhere.forEach(b => all.push([b, "elsewhere"]));
   DATA.penguin.classic.forEach(b => all.push([{ ...b, _set:"Little Black Classics" }, "penguin"]));
   DATA.penguin.modern.forEach(b => all.push([{ ...b, _set:"Modern Classics" }, "penguin"]));
-  const hits = all.filter(([b]) => hay(b).includes(q));
+  const hits = all.filter(([b]) => matches(b, q));
   if (!hits.length){ out.innerHTML = `<div class="none">Nothing on the shelves matches “${esc(q)}”.</div>`; return; }
   out.innerHTML = hits.slice(0, 40).map(([b, src]) => {
     const loc = locate(b, src);
@@ -290,6 +343,7 @@ function openRoom(id){
   $("#roomSub").textContent = `${roomCount(id)} ${r.kind === "wish" ? "wanted" : "volumes"} · ${r.blurb}`;
   $("#readSeg").style.display = (r.kind === "read" || r.kind === "wish" || r.kind === "penguin") ? "none" : "";
   $$("#readSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.rf === state.rf ? "true" : "false"));
+  $$("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view ? "true" : "false"));
   renderRoom();
   runFlash();
 }
@@ -314,23 +368,32 @@ function renderRoom(){
     for (const x of list){ const k = keyOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
     groups = Array.from(m, ([name, items]) => ({ name, items }))
       .sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, ["ka", "en"]));
-    groups.forEach(g => g.items.sort((x, y) => (x.b.author || "").localeCompare(y.b.author || "", ["ka", "en"]) || (x.b.title || "").localeCompare(y.b.title || "", ["ka", "en"])));
+    groups.forEach(g => g.items.sort((x, y) => byAuthor(x.b, y.b)));
   }
   const isCountry = r.by === "country" && !r.kind;
-  $("#chips").innerHTML = groups.map((g, i) => `<button type="button" class="chip" data-bay="bay${i}">${isCountry ? flag(g.name) + " " : ""}${esc(g.name)} <i>${g.items.length}</i></button>`).join("");
+  groups.forEach(g => g.n = g.items.reduce((a, x) => a + copiesOf(x), 0));
+  $("#chips").innerHTML = groups.map((g, i) => `<button type="button" class="chip" data-bay="bay${i}">${isCountry ? flag(g.name) + " " : ""}${esc(g.name)} <i>${g.n}</i></button>`).join("");
   const palFor = x => r.kind === "wish" ? "wishlist" : (r.kind === "read" ? (CAT_ROOM[x.b.category] || "fiction") : r.id);
   bays.innerHTML = groups.length ? groups.map((g, i) => {
     const spines = g.items.map(x => {
       VIEW_LOOKUP.set(bookKey(x.b) + "@" + x.src, { b: x.b, src: x.src, room: r.id });
       return spineHTML(x.b, { pal: palFor(x), src: x.src, cls: (g.cls || "") + (x.src === "wishlist" ? " wish" : "") + (x.src === "elsewhere" ? " away" : ""), ribbon: r.kind !== "read" });
     });
-    return `<section class="bay" id="bay${i}"><div class="plate">${isCountry && flag(g.name) ? `<span>${flag(g.name)}</span>` : ""}<span>${esc(g.name)}</span><i>${g.items.length}</i></div>${shelvesHTML(spines, width)}</section>`;
+    return `<section class="bay" id="bay${i}"><div class="plate">${isCountry && flag(g.name) ? `<span>${flag(g.name)}</span>` : ""}<span>${esc(g.name)}</span><i>${g.n}</i></div>${state.view === "list" ? listHTML(g.items) : shelvesHTML(spines, width)}</section>`;
   }).join("") : `<div class="empty">This room is empty for now.</div>`;
   applyRoomFilter();
-  requestAnimationFrame(fitShelves);
+  if (state.view !== "list") requestAnimationFrame(fitShelves);
 }
 /* never let a shelf run past its end: move any spines that don't fit onto a new shelf below */
-function fitShelves(){ $$("#bays .shelfrow").forEach(fitRow); }
+function fitShelves(){
+  $$("#bays .shelfrow").forEach(fitRow);
+  // no book left alone on a shelf: borrow one from the shelf above
+  $$("#bays .bay").forEach(bay => {
+    const rows = bay.querySelectorAll(".shelfrow"); if (rows.length < 2) return;
+    const last = rows[rows.length - 1], prev = rows[rows.length - 2];
+    if (last.children.length === 1 && prev.children.length >= 4) last.prepend(prev.lastElementChild);
+  });
+}
 function fitRow(row){
   let spill = null, guard = 0;
   while (row.scrollWidth > row.clientWidth + 1 && row.children.length > 1 && guard++ < 400){
@@ -346,24 +409,48 @@ function fitRow(row){
 function applyRoomFilter(){
   const q = state.rq.trim().toLowerCase(), rf = state.rf;
   let first = null;
-  $$("#bays .spine").forEach(s => {
+  $$("#bays .spine, #bays .li").forEach(s => {
     const info = VIEW_LOOKUP.get(s.dataset.k + "@" + s.dataset.src);
     const b = info ? info.b : {};
     let ok = true;
     if (rf === "read") ok = isRead(b);
     if (rf === "unread") ok = !isRead(b);
-    const qm = q && hay(b).includes(q);
+    const qm = q && matches(b, q);
     if (q && !qm) ok = false;
     s.classList.toggle("dim", !ok);
     s.classList.toggle("hit", !!(q && qm));
     if (q && qm && !first) first = s;
   });
   if (first) first.closest(".bay").scrollIntoView({ behavior:"smooth", block:"start" });
+  $$("#bays li").forEach(li => li.hidden = !!(q && li.firstElementChild.classList.contains("dim")));
 }
 
 /* ---------------- Book sheet ---------------- */
-function openSheet(html){ $("#sheet").innerHTML = `<div class="grab"></div>` + html; $("#scrim").classList.add("on"); $("#sheet").classList.add("on"); }
-function closeSheet(){ $("#scrim").classList.remove("on"); $("#sheet").classList.remove("on"); }
+let sheetReturn = null;
+function openSheet(html){
+  const sh = $("#sheet");
+  if (!sh.classList.contains("on")) sheetReturn = document.activeElement;
+  sh.innerHTML = `<div class="grab" aria-hidden="true"></div><button type="button" class="x" aria-label="Close" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` + html;
+  sh.inert = false; sh.removeAttribute("aria-hidden");
+  $("#scrim").classList.add("on"); sh.classList.add("on");
+  const h = sh.querySelector("h3,h4"); if (h){ h.id = "sheetTitle"; sh.setAttribute("aria-labelledby", "sheetTitle"); }
+  sh.tabIndex = -1;
+  setTimeout(() => { const f = sh.querySelector("input,select"); (f && !matchMedia("(hover: none)").matches ? f : sh).focus({ preventScroll: true }); }, 60);
+}
+function closeSheet(){
+  const sh = $("#sheet"), was = sh.classList.contains("on");
+  $("#scrim").classList.remove("on"); sh.classList.remove("on"); sh.style.transform = "";
+  sh.inert = true; sh.setAttribute("aria-hidden", "true");
+  if (was && sheetReturn && document.contains(sheetReturn)) sheetReturn.focus({ preventScroll: true });
+  sheetReturn = null;
+}
+/* drag the card down by its top to close it, on touch screens */
+(() => {
+  const sh = $("#sheet"); let y0 = null, dy = 0;
+  sh.addEventListener("touchstart", e => { if (innerWidth >= 760) return; if (sh.scrollTop > 0 && !e.target.closest(".grab")) return; y0 = e.touches[0].clientY; dy = 0; sh.style.transition = "none"; }, { passive: true });
+  sh.addEventListener("touchmove", e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy > 0) sh.style.transform = `translate(-50%, ${dy}px)`; }, { passive: true });
+  sh.addEventListener("touchend", () => { if (y0 == null) return; sh.style.transition = ""; y0 = null; if (dy > 110) closeSheet(); else sh.style.transform = ""; });
+})();
 function bookSheet(id){
   const info = VIEW_LOOKUP.get(id) || VIEW_LOOKUP.get(id.split("@")[0]); if (!info) return;
   const { b, src } = info;
@@ -373,14 +460,15 @@ function bookSheet(id){
   let fg = "#f7e2b0";
   if (src === "penguin"){ const black = b._set === "Little Black Classics" || DATA.penguin.classic.some(x => bookKey(x) === bookKey(b)); [c1, c2] = black ? ["#262626", "#111"] : ["#ef7424", "#c95a12"]; fg = black ? "#f2efe8" : "#1c120a"; }
   const status = src === "wishlist" ? '<span class="tag want">Want to buy</span>' : src === "elsewhere" ? '<span class="tag ok">Read elsewhere</span>' : src === "penguin" ? "" : (isRead(b) ? '<span class="tag ok">Read</span>' : '<span class="tag">Not read yet</span>');
-  const lang = langOf(b);
   const rows = [
     b.country ? ["Country", `${flag(b.country)} ${esc(b.country)}`] : null,
     b.category && !String(b.category).startsWith("Penguin") ? ["Section", esc(b.category) + (b.subcategory ? " · " + esc(b.subcategory) : "")] : null,
     src === "penguin" ? ["Set", DATA.penguin.classic.some(x => bookKey(x) === bookKey(b)) ? "Penguin Little Black Classics" : "Penguin Modern Classics"] : null,
     b.series ? ["Volumes", esc(b.series)] : null,
     b.dup > 1 ? ["Copies", "×" + b.dup] : null,
-    ["Language", esc(LANG_NAME[lang] || lang.toUpperCase())],
+    b.lang ? ["Language", esc(LANG_NAME[b.lang] || String(b.lang).toUpperCase())] : null,
+    b.origTitle ? ["Original title", esc(b.origTitle)] : null,
+    b.dateRead ? ["Read on", esc(b.dateRead)] : null,
     b.notes ? ["Note", esc(b.notes)] : null,
     ["Shelf", esc(loc.label)]
   ].filter(Boolean);
@@ -408,7 +496,7 @@ function bookSheet(id){
   const acts = `<div class="acts">
     ${loc.room && state.route !== "room" || (loc.room && state.room !== loc.room) ? `<button class="btn main" type="button" data-shelf="${esc(k)}" data-room="${loc.room}">Show on its shelf</button>` : ""}
     ${canToggle ? `<button class="btn owner" type="button" data-toggle="${esc(uids.join(","))}">${isRead(b) ? "Mark as not read" : "Mark as read"}</button>` : ""}
-    ${src !== "penguin" ? `<button class="btn owner" type="button" data-edit="${esc(uids.join(","))}">Edit edition</button>` : ""}
+    ${src !== "penguin" ? `<button class="btn owner" type="button" data-edit="${esc(uids.join(","))}">Edit details</button>` : ""}
     ${src !== "penguin" ? `<button class="btn danger owner" type="button" data-del="${esc(delUids.join(","))}">${!isSet && b.dup > 1 ? "Remove one copy" : "Remove"}</button>` : ""}
   </div>`;
   const coverHTML = ed && ed.cover
@@ -482,20 +570,25 @@ function addSheet(preset){
 function editSheet(ids){
   const items = DATA.books.concat(DATA.wishlist, DATA.elsewhere).filter(b => ids.includes(b.uid)); if (!items.length) return;
   const b = items[0], v = f => esc(b[f] || "");
-  openSheet(`<h3>Edit edition</h3><p class="lead">${esc(b.title)} · ${esc(b.author || "")}</p>
+  openSheet(`<h3>Edit details</h3><p class="lead">${esc(b.title)} · ${esc(b.author || "")}</p>
   <form class="form" id="edForm">
     <label>Translator<input id="e-tr" value="${v("translator")}"></label>
     <label>Publisher<input id="e-pub" value="${v("publisher")}"></label>
     <label>Year<input id="e-year" inputmode="numeric" value="${v("year")}"></label>
     <label>ISBN<input id="e-isbn" inputmode="numeric" value="${v("isbn")}"></label>
-    <label>Language<select id="e-lang">${["ka", "en", "ru", "es", "fr", "de"].map(l => `<option value="${l}"${(b.lang || langOf(b)) === l ? " selected" : ""}>${esc(LANG_NAME[l] || l)}</option>`).join("")}</select></label>
+    <label>Language<select id="e-lang"><option value="">Not set</option>${["ka", "en", "ru", "es", "fr", "de", "it"].map(l => `<option value="${l}"${b.lang === l ? " selected" : ""}>${esc(LANG_NAME[l] || l)}</option>`).join("")}</select></label>
+    <label>Original title<input id="e-orig" value="${v("origTitle")}" placeholder="e.g. Les Trois Mousquetaires"></label>
+    <label>Author in Latin letters<input id="e-alat" value="${v("authorLatin")}" placeholder="e.g. Alexandre Dumas"></label>
+    <label>Surname for sorting<input id="e-sur" value="${v("surname")}" placeholder="${esc(surnameOf(b) === "\uffff" ? "" : surnameOf(b))}"></label>
+    <label>Date read<input id="e-dread" type="date" value="${v("dateRead")}"></label>
     <label class="full">Note<input id="e-notes" value="${v("notes")}"></label>
     <div class="acts full" style="grid-column:1/-1"><button class="btn main" type="submit">Save</button><button class="btn" type="button" id="e-cancel">Cancel</button></div>
   </form>`);
   $("#e-cancel").onclick = closeSheet;
   $("#edForm").onsubmit = ev => {
     ev.preventDefault();
-    const val = { translator: $("#e-tr").value.trim(), publisher: $("#e-pub").value.trim(), year: $("#e-year").value.trim(), isbn: $("#e-isbn").value.trim(), lang: $("#e-lang").value, notes: $("#e-notes").value.trim() };
+    const val = { translator: $("#e-tr").value.trim(), publisher: $("#e-pub").value.trim(), year: $("#e-year").value.trim(), isbn: $("#e-isbn").value.trim(), lang: $("#e-lang").value, notes: $("#e-notes").value.trim(),
+      origTitle: $("#e-orig").value.trim(), authorLatin: $("#e-alat").value.trim(), surname: $("#e-sur").value.trim(), dateRead: $("#e-dread").value };
     const old = items.map(x => ({ ...x }));
     items.forEach(x => { for (const [f, w] of Object.entries(val)){ if (w) x[f] = w; else delete x[f]; } });
     cloudSave(() => { closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
@@ -534,7 +627,15 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "299762248575",
   appId: "1:299762248575:web:d0b0f0427fca54c9e8084a"
 };
-const OWNER_EMAIL = "nikoabuladze2018@gmail.com";
+/* the owner is recognised by a fingerprint (SHA-256) of the account address, so the address
+   itself is not in the public page code. The database rules do the real check. */
+const OWNER_HASH = "b89ff8c4d6553edafeacf8f38047403ea439298b00f0d88bea48b7107a295106";
+let ownerOk = false;
+async function isOwner(user){
+  if (!user || !user.email || !crypto.subtle) return false;
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.email.trim().toLowerCase()));
+  return Array.from(new Uint8Array(buf)).map(x => x.toString(16).padStart(2, "0")).join("") === OWNER_HASH;
+}
 let db = null, auth = null, docRef = null, cloudReady = false, cloudAvailable = false;
 function payload(){ return { books: DATA.books, wishlist: DATA.wishlist, elsewhere: DATA.elsewhere, penguin: DATA.penguin, updatedAt: Date.now() }; }
 /* The library is one document. A save from a page that hasn't received the
@@ -561,6 +662,7 @@ function cloudSave(onOk, onFail){
   return true;
 }
 function applyCloud(d, fromServer){
+  if (fromServer) store.set("lib-last", { books: d.books, wishlist: d.wishlist, elsewhere: d.elsewhere, penguin: d.penguin, rev: d.rev || 0, at: Date.now() });
   DATA.books = d.books || []; DATA.wishlist = d.wishlist || []; DATA.elsewhere = d.elsewhere || [];
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
@@ -580,7 +682,7 @@ function runFlash(){
   const key = flashKey; flashKey = "";
   // wait for the room to finish appearing, then glide to the shelf and light the book up
   setTimeout(() => {
-    const s = $(`#bays .spine[data-k="${CSS.escape(key)}"]`);
+    const s = $(`#bays .spine[data-k="${CSS.escape(key)}"], #bays .li[data-k="${CSS.escape(key)}"]`);
     if (!s) return;
     $$("#bays .spine.found").forEach(x => x.classList.remove("found"));
     const bay = s.closest(".bay");
@@ -597,8 +699,8 @@ function runFlash(){
     setTimeout(() => { s.classList.remove("found"); tag.remove(); }, 6500);
   }, 650);
 }
-function updateAuth(user){
-  const owner = !!(user && user.email && user.email.toLowerCase() === OWNER_EMAIL);
+async function updateAuth(user){
+  const owner = await isOwner(user); ownerOk = owner;
   document.body.classList.toggle("can-edit", owner);
   $$(".authlbl").forEach(l => l.textContent = owner ? "Signed in" : user ? "Wrong account" : "Sign in");
 }
@@ -623,9 +725,11 @@ function initFirebase(){
 }
 function signInOut(){
   if (!auth){ toast("Sign-in works on the live site", true); return; }
+  // a Home Screen app on iPhone can't open the Google window; Safari itself can
+  if (!auth.currentUser && navigator.standalone){ toast("To sign in, open the library in Safari once, sign in there, then come back.", true); }
   if (auth.currentUser){ auth.signOut(); toast("Signed out"); return; }
   const prov = new firebase.auth.GoogleAuthProvider();
-  prov.setCustomParameters({ login_hint: OWNER_EMAIL, prompt: "select_account" });
+  prov.setCustomParameters({ prompt: "select_account" });
   auth.signInWithPopup(prov).catch(e => {
     const code = (e && e.code) || "";
     if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(code)) return auth.signInWithRedirect(prov);
@@ -651,6 +755,7 @@ document.addEventListener("click", e => {
   const sp = e.target.closest(".spine"); if (sp){ hideTip(); pullOut(sp); return; }
   const op = e.target.closest("[data-open]"); if (op){ bookSheet(op.dataset.open); return; }
   const chip = e.target.closest("[data-bay]"); if (chip){ const el = document.getElementById(chip.dataset.bay); if (el) el.scrollIntoView({ behavior:"smooth", block:"start" }); return; }
+  const vw = e.target.closest("[data-view]"); if (vw){ state.view = vw.dataset.view; store.set("lib-view", state.view); $$("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view ? "true" : "false")); renderRoom(); return; }
   const rf = e.target.closest("[data-rf]"); if (rf){ state.rf = rf.dataset.rf; $$("#readSeg button").forEach(b => b.setAttribute("aria-pressed", b === rf ? "true" : "false")); applyRoomFilter(); return; }
   const sh = e.target.closest("[data-shelf]"); if (sh){ flashKey = sh.dataset.shelf; closeSheet(); const id = sh.dataset.room; if (location.hash.slice(1) === "room/" + id){ renderRoom(); runFlash(); } else go("room/" + id); return; }
   const tg = e.target.closest("[data-toggle]"); if (tg){
@@ -674,7 +779,7 @@ document.addEventListener("click", e => {
   const ed = e.target.closest("[data-edit]"); if (ed){ if (document.body.classList.contains("can-edit")) editSheet(ed.dataset.edit.split(",")); return; }
   if (e.target.closest(".auth")){ signInOut(); return; }
   if (e.target.closest("#fab")){ addSheet(state.route === "room" ? state.room : null); return; }
-  if (e.target === $("#scrim")) closeSheet();
+  if (e.target === $("#scrim") || e.target.closest("[data-close]")) closeSheet();
 });
 document.addEventListener("mouseover", e => { const s = e.target.closest(".spine"); if (s) showTip(s); });
 document.addEventListener("mouseout", e => { if (e.target.closest(".spine")) hideTip(); });
@@ -686,6 +791,8 @@ document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preven
 const shadeEl = $("#hallshade");
 function setShade(){ if (!shadeEl) return; const k = Math.min(1, scrollY / (innerHeight * .9)); shadeEl.style.opacity = String(.32 + k * .6); }
 addEventListener("scroll", setShade, { passive: true }); setShade();
+const setScrolled = () => document.body.classList.toggle("scrolled", scrollY > 24);
+addEventListener("scroll", setScrolled, { passive: true }); setScrolled();
 document.addEventListener("keydown", e => {
   if (e.key === "Escape"){ closeSheet(); return; }
   if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)){
@@ -704,11 +811,14 @@ addEventListener("hashchange", route);
 /* ---------------- Boot ---------------- */
 paintStars();
 fitScene();
-/* loader: wait for the 3D scene, but never longer than a few seconds */
+/* loader: the page shows as soon as the first view is drawn. Only the street waits a
+   moment for the 3D scene (never more than 2.5 s); the drawn street shows meanwhile. */
 const loaded = () => document.documentElement.classList.add("loaded");
-addEventListener("scene-ready", () => { route(); setTimeout(loaded, 250); });
+addEventListener("scene-ready", () => { route(); setTimeout(loaded, 150); });
 addEventListener("scene-failed", () => { document.documentElement.classList.add("no-gl"); loaded(); });
-setTimeout(() => { if (!window.LibScene) document.documentElement.classList.add("no-gl"); loaded(); }, 9000);
+requestAnimationFrame(() => { if ((location.hash.slice(1) || "street") !== "street") loaded(); });
+setTimeout(loaded, 2500);
+setTimeout(() => { if (!window.LibScene) document.documentElement.classList.add("no-gl"); }, 12000);
 /* swipe up or scroll on the street to walk in */
 let ty = null;
 addEventListener("wheel", e => { if (state.route === "street" && e.deltaY > 30 && !$("#street").classList.contains("walking")) openDoors(); }, { passive: true });
