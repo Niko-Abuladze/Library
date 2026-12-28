@@ -76,7 +76,7 @@ const fold = s => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowe
 const toLatin = s => fold(s).replace(/[\u10D0-\u10F0\u0430-\u044F\u0451]/g, c => KA_LAT[c] ?? RU_LAT[c] ?? c);
 function loose(s){
   return toLatin(s)
-    .replace(/sch/g, "sh").replace(/ph/g, "p").replace(/th/g, "t").replace(/ck/g, "k").replace(/x/g, "ks")
+    .replace(/\bgeo/g, "jo").replace(/rge\b/g, "rj").replace(/chr/g, "kr").replace(/ie\b/g, "i").replace(/ph(?=e)/g, "v").replace(/sch/g, "sh").replace(/ph/g, "p").replace(/th/g, "t").replace(/ck/g, "k").replace(/x/g, "ks")
     .replace(/kh/g, "k").replace(/gh/g, "g").replace(/dz|tz|ts/g, "s").replace(/z/g, "s")
     .replace(/c(?=[eiy])/g, "s").replace(/c(?!h)/g, "k").replace(/q/g, "k").replace(/f/g, "p")
     .replace(/[wv]/g, "u").replace(/y/g, "i").replace(/ei|ey|ay/g, "ai").replace(/oo|ou/g, "u").replace(/iu/g, "u")
@@ -288,6 +288,13 @@ function hayOf(b){ let h = HAY.get(b); if (!h){ const raw = hayRaw(b); h = { f: 
 function matches(b, q){
   const h = hayOf(b), fq = fold(q);
   if (h.f.includes(fq)) return true;
+  // several words: each must match on its own ("george martin" finds ჯორჯ ჯ.ჯ. მარტინი)
+  const words = fq.split(/\s+/).filter(w => w.length >= 3);
+  if (words.length > 1) return words.every(w => matchWord(h, w));
+  return matchWord(h, fq);
+}
+function matchWord(h, q){
+  if (h.f.includes(q)) return true;
   const lq = loose(q).trim();
   if (lq.length < 3) return false;
   if (h.l.includes(lq)) return true;
