@@ -352,6 +352,19 @@ function bookSheet(id){
     b.notes ? ["Note", esc(b.notes)] : null,
     ["Shelf", esc(loc.label)]
   ].filter(Boolean);
+  // the exact copy on the shelf, where it has been identified
+  const ed = (window.LIB_EDITIONS || {})[String(b.title || "").trim()];
+  if (ed){
+    const edRows = [
+      ed.publisher || ed.year ? ["Edition", esc([ed.publisher, ed.year].filter(Boolean).join(", "))] : null,
+      ed.series ? ["Series", esc(ed.series)] : null,
+      ed.translator ? ["Translator", esc(ed.translator)] : null,
+      ed.pages ? ["Pages", esc(String(ed.pages)) + (ed.binding ? " · " + esc(ed.binding) : "")] : null,
+      ed.isbn ? ["ISBN", esc(ed.isbn)] : null,
+      ed.buy ? ["Find it", `<a href="${esc(ed.buy.url)}" target="_blank" rel="noopener">${esc(ed.buy.name)} ↗</a>`] : null
+    ].filter(Boolean);
+    rows.splice(rows.length - 1, 0, ...edRows);
+  }
   const k = bookKey(b);
   const canToggle = src === "books";
   const acts = `<div class="acts">
@@ -359,7 +372,10 @@ function bookSheet(id){
     ${canToggle ? `<button class="btn owner" type="button" data-toggle="${esc(k)}">${isRead(b) ? "Mark as not read" : "Mark as read"}</button>` : ""}
     ${src !== "penguin" ? `<button class="btn danger owner" type="button" data-del="${esc(k)}" data-src="${src}">Remove</button>` : ""}
   </div>`;
-  openSheet(`<div class="bk"><div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>
+  const coverHTML = ed && ed.cover
+    ? `<div class="cover photo"><img src="${esc(ed.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy"></div>`
+    : `<div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>`;
+  openSheet(`<div class="bk">${coverHTML}
     <div><h4>${esc(b.title)}</h4><div class="by">${esc(b.author || "Author unknown")}</div>${status}
     <dl class="facts">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("")}</dl></div></div>${acts}`);
 }

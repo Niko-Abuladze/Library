@@ -1,0 +1,9 @@
+/* Exact editions of owned books (pilot). Keyed by the book's title as it is in the library.
+   Filled from shop and publisher pages; anything not listed there is left out. */
+window.LIB_EDITIONS = {
+  "ნისლშობილი": { cover: "assets/covers/mistborn.jpg", series: "Mistborn, book 1", year: 2026, pages: 648, binding: "Paperback", isbn: "9789941997372", buy: { name: "Biblusi", url: "https://biblusi.ge/products/28187" } },
+  "მიხეილ ვორონცოვი და კავკასიის სამეფისნაცვლო": { cover: "assets/covers/vorontsov.jpg", publisher: "Artanuji", series: "New generation historians, 1", year: 2025, pages: 144, binding: "Paperback", isbn: "9789941513879", buy: { name: "Akti", url: "https://akti.ge/product/%E1%83%9B%E1%83%98%E1%83%AE%E1%83%94%E1%83%98%E1%83%9A-%E1%83%95%E1%83%9D%E1%83%A0%E1%83%9D%E1%83%9C%E1%83%AA%E1%83%9D%E1%83%95%E1%83%98-%E1%83%93%E1%83%90-%E1%83%99%E1%83%90%E1%83%95%E1%83%99/" } },
+  "სამი მუშკეტერი": { cover: "assets/covers/musk1.jpg", publisher: "Palitra L", translator: "ივანე მაჭავარიანი", year: 2010, pages: "374 + 364", binding: "Hardcover with dust jacket, 2 volumes", isbn: "9789941243424 · 9789941422690", buy: { name: "Biblusi", url: "https://biblusi.ge/products/3800" } },
+  "As Kingfishers Catch Fire": { cover: "assets/covers/kingfishers.jpg", publisher: "Penguin Classics", series: "Little Black Classics No. 02", year: 2015, pages: 64, binding: "Paperback", isbn: "9780141397849", buy: { name: "Penguin", url: "https://www.penguin.co.uk/books/277417/as-kingfishers-catch-fire-by-hopkins-gerard-manley/9780141397856" } },
+  "A Modest Proposal": { cover: "assets/covers/modest.jpg", publisher: "Penguin Classics", series: "Little Black Classics No. 08", year: 2015, pages: 64, binding: "Paperback", isbn: "9780141398181", buy: { name: "Penguin", url: "https://www.penguin.co.uk/books/279183/a-modest-proposal-by-jonathan-swift/9780141398181" } }
+};
