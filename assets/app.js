@@ -20,7 +20,22 @@ const DATA = {
   penguin: SNAP.penguin || { classic: [], modern: [] }
 };
 const isRead = b => b.read === "yes" || b.read === true;
-const bookKey = b => (b.title || "").trim().toLowerCase() + "|" + (b.author || "").trim().toLowerCase();
+// shelf key: one card per work, but two editions with different ISBNs stay separate cards
+const bookKey = b => (b.title || "").trim().toLowerCase() + "|" + (b.author || "").trim().toLowerCase() + (b.isbn ? "|" + String(b.isbn).replace(/[^0-9X]/gi, "") : "");
+/* every item gets a stable id of its own, so Remove, Mark as read and editions act on that one copy */
+function ensureUids(){
+  const lists = [["b", DATA.books], ["w", DATA.wishlist], ["e", DATA.elsewhere], ["pc", (DATA.penguin || {}).classic || []], ["pm", (DATA.penguin || {}).modern || []]];
+  for (const [pre, list] of lists){
+    const seen = new Set();
+    list.forEach((b, i) => {
+      let u = b.uid || (pre + "-" + (b.id != null ? b.id : i));
+      if (seen.has(u)) u = pre + "-" + (b.id != null ? b.id : "x") + "-" + i;
+      seen.add(u); b.uid = u;
+    });
+  }
+}
+ensureUids();
+const findByUid = uid => { for (const k of ["books", "wishlist", "elsewhere"]){ const i = DATA[k].findIndex(b => b.uid === uid); if (i >= 0) return { list: k, i, b: DATA[k][i] }; } return null; };
 function hashStr(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 /* Collapse rows that share title+author: series rows = one work, otherwise ×N copies */
@@ -28,8 +43,8 @@ function dedup(list){
   const m = new Map();
   for (const b of list){
     const k = bookKey(b);
-    if (!m.has(k)) m.set(k, { ...b, dup: 1, _s: !!b.series });
-    else { const e = m.get(k); e.dup++; if (b.series){ e._s = true; if (!e.series) e.series = b.series; }
+    if (!m.has(k)) m.set(k, { ...b, dup: 1, _s: !!b.series, _uids: [b.uid] });
+    else { const e = m.get(k); e.dup++; e._uids.push(b.uid); if (b.series){ e._s = true; if (!e.series) e.series = b.series; }
       if (isRead(b)) e.read = "yes"; if (b.notes && !e.notes) e.notes = b.notes; }
   }
   for (const b of m.values()){ if (b._s) b.dup = 1; delete b._s; }
@@ -263,8 +278,10 @@ function roomBooks(r){
 }
 function openRoom(id){
   const r = ROOM[id];
-  if (state.room !== id){ state.room = id; state.rq = ""; state.rf = "all"; $("#roomq").value = ""; }
+  const changed = state.room !== id;
+  if (changed){ state.room = id; state.rq = ""; state.rf = "all"; $("#roomq").value = ""; }
   showView("room");
+  if (changed && !flashKey) scrollTo(0, 0);
   const sec = $("#room"); sec.style.setProperty("--c", r.c);
   const fl = r.floor === 0 ? "GROUND FLOOR" : r.floor === 1 ? "FIRST FLOOR" : "SECOND FLOOR";
   $("#roomWhere").textContent = `${fl} · ${r.name.toUpperCase()}`;
@@ -367,12 +384,32 @@ function bookSheet(id){
     b.notes ? ["Note", esc(b.notes)] : null,
     ["Shelf", esc(loc.label)]
   ].filter(Boolean);
+  // the exact copy on the shelf, where it has been identified
+  const edFile = (window.LIB_EDITIONS || {})[b.uid] || (window.LIB_EDITIONS || {})[String(b.title || "").trim()];
+  const own = { publisher: b.publisher, year: b.year, translator: b.translator, isbn: b.isbn, pages: b.pages, binding: b.binding, series: b.edSeries, cover: b.cover, buy: b.buyUrl ? { name: b.buyName || "Shop", url: b.buyUrl } : null };
+  const hasOwn = ["publisher", "year", "translator", "isbn"].some(f => b[f]);
+  const ed = hasOwn ? Object.assign({}, edFile || {}, Object.fromEntries(Object.entries(own).filter(([, v]) => v))) : edFile;
+  if (ed){
+    const edRows = [
+      ed.publisher || ed.year ? ["Edition", esc([ed.publisher, ed.year].filter(Boolean).join(", "))] : null,
+      ed.series ? ["Series", esc(ed.series)] : null,
+      ed.translator ? ["Translator", esc(ed.translator)] : null,
+      ed.pages ? ["Pages", esc(String(ed.pages)) + (ed.binding ? " · " + esc(ed.binding) : "")] : null,
+      ed.isbn ? ["ISBN", esc(ed.isbn)] : null,
+      ed.buy ? ["Find it", `<a href="${esc(ed.buy.url)}" target="_blank" rel="noopener">${esc(ed.buy.name)} ↗</a>`] : null
+    ].filter(Boolean);
+    rows.splice(rows.length - 1, 0, ...edRows);
+  }
   const k = bookKey(b);
+  const uids = (b._uids || [b.uid]).filter(Boolean);
+  const isSet = !!b.series && uids.length > 1;
+  const delUids = isSet ? uids : uids.slice(-1);
   const canToggle = src === "books";
   const acts = `<div class="acts">
     ${loc.room && state.route !== "room" || (loc.room && state.room !== loc.room) ? `<button class="btn main" type="button" data-shelf="${esc(k)}" data-room="${loc.room}">Show on its shelf</button>` : ""}
-    ${canToggle ? `<button class="btn owner" type="button" data-toggle="${esc(k)}">${isRead(b) ? "Mark as not read" : "Mark as read"}</button>` : ""}
-    ${src !== "penguin" ? `<button class="btn danger owner" type="button" data-del="${esc(k)}" data-src="${src}">Remove</button>` : ""}
+    ${canToggle ? `<button class="btn owner" type="button" data-toggle="${esc(uids.join(","))}">${isRead(b) ? "Mark as not read" : "Mark as read"}</button>` : ""}
+    ${src !== "penguin" ? `<button class="btn owner" type="button" data-edit="${esc(uids.join(","))}">Edit edition</button>` : ""}
+    ${src !== "penguin" ? `<button class="btn danger owner" type="button" data-del="${esc(delUids.join(","))}">${!isSet && b.dup > 1 ? "Remove one copy" : "Remove"}</button>` : ""}
   </div>`;
   openSheet(`<div class="bk"><div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>
     <div><h4>${esc(b.title)}</h4><div class="by">${esc(b.author || "Author unknown")}</div>${status}
@@ -421,6 +458,12 @@ function addSheet(preset){
     <label id="f-subwrap">Subject<input id="f-sub" list="f-subs" placeholder="e.g. ისტორიული"><datalist id="f-subs">${Array.from(subs).map(s => `<option>${esc(s)}</option>`).join("")}</datalist></label>
     <label>Language<select id="f-lang"><option value="ka">ქართული</option><option value="en">English</option><option value="es">Español</option><option value="ru">Русский</option></select></label>
     <label>Volumes<input id="f-vol" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
+    <details class="full edf"><summary>Edition details (optional)</summary><div class="form">
+      <label>Translator<input id="f-tr" placeholder="e.g. ივანე მაჭავარიანი"></label>
+      <label>Publisher<input id="f-pub" placeholder="e.g. პალიტრა L"></label>
+      <label>Year<input id="f-year" inputmode="numeric" placeholder="e.g. 2019"></label>
+      <label>ISBN<input id="f-isbn" inputmode="numeric" placeholder="978..."></label>
+    </div></details>
     <div class="checks"><label><input type="checkbox" id="f-want"${preset === "wishlist" ? " checked" : ""}> Want to buy (not owned yet)</label><label><input type="checkbox" id="f-read"> Already read</label></div>
     <div class="acts full" style="grid-column:1/-1;margin-top:4px"><button class="btn main" type="submit" id="f-go">${cloudReady ? "Add to the library" : "Connecting to the cloud…"}</button><button class="btn" type="button" id="f-cancel">Cancel</button></div>
   </form>`);
@@ -432,6 +475,29 @@ function addSheet(preset){
   $("#addForm").onsubmit = e => { e.preventDefault(); addBook(); };
   setTimeout(() => $("#f-title").focus(), 350);
 }
+/* edit the edition of one card: translator, publisher, year, ISBN, language */
+function editSheet(ids){
+  const items = DATA.books.concat(DATA.wishlist, DATA.elsewhere).filter(b => ids.includes(b.uid)); if (!items.length) return;
+  const b = items[0], v = f => esc(b[f] || "");
+  openSheet(`<h3>Edit edition</h3><p class="lead">${esc(b.title)} · ${esc(b.author || "")}</p>
+  <form class="form" id="edForm">
+    <label>Translator<input id="e-tr" value="${v("translator")}"></label>
+    <label>Publisher<input id="e-pub" value="${v("publisher")}"></label>
+    <label>Year<input id="e-year" inputmode="numeric" value="${v("year")}"></label>
+    <label>ISBN<input id="e-isbn" inputmode="numeric" value="${v("isbn")}"></label>
+    <label>Language<select id="e-lang">${["ka", "en", "ru", "es", "fr", "de"].map(l => `<option value="${l}"${(b.lang || langOf(b)) === l ? " selected" : ""}>${esc(LANG_NAME[l] || l)}</option>`).join("")}</select></label>
+    <label class="full">Note<input id="e-notes" value="${v("notes")}"></label>
+    <div class="acts full" style="grid-column:1/-1"><button class="btn main" type="submit">Save</button><button class="btn" type="button" id="e-cancel">Cancel</button></div>
+  </form>`);
+  $("#e-cancel").onclick = closeSheet;
+  $("#edForm").onsubmit = ev => {
+    ev.preventDefault();
+    const val = { translator: $("#e-tr").value.trim(), publisher: $("#e-pub").value.trim(), year: $("#e-year").value.trim(), isbn: $("#e-isbn").value.trim(), lang: $("#e-lang").value, notes: $("#e-notes").value.trim() };
+    const old = items.map(x => ({ ...x }));
+    items.forEach(x => { for (const [f, w] of Object.entries(val)){ if (w) x[f] = w; else delete x[f]; } });
+    cloudSave(() => { closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
+  };
+}
 function addBook(){
   if (!cloudReady){ toast("Still connecting to the cloud. Try again in a moment.", true); return; }
   const title = $("#f-title").value.trim(), author = $("#f-author").value.trim();
@@ -440,9 +506,14 @@ function addBook(){
   const vol = Math.max(1, parseInt($("#f-vol").value, 10) || 1);
   const book = { id: Date.now(), title, author, country: $("#f-country").value.trim(), category: cat,
     subcategory: cat === "არამხატვრული" ? $("#f-sub").value.trim() : "", series: vol > 1 ? `1-${vol}` : "", notes: "",
-    lang: $("#f-lang").value, read: (!want && $("#f-read").checked) ? "yes" : "" };
-  (want ? DATA.wishlist : DATA.books).push(book);
-  if (!cloudSave()) return;
+    lang: $("#f-lang").value, read: (!want && $("#f-read").checked) ? "yes" : "",
+    translator: $("#f-tr").value.trim(), publisher: $("#f-pub").value.trim(), year: $("#f-year").value.trim(), isbn: $("#f-isbn").value.trim() };
+  book.uid = (want ? "w-" : "b-") + book.id;
+  for (const f of ["translator", "publisher", "year", "isbn"]) if (!book[f]) delete book[f];
+  const list = want ? DATA.wishlist : DATA.books;
+  list.push(book);
+  renderStats();
+  if (!cloudSave(null, () => { const i = list.indexOf(book); if (i >= 0) list.splice(i, 1); refresh(); })) return;
   closeSheet();
   const id = want ? "wishlist" : CAT_ROOM[cat];
   flashKey = bookKey(book);
@@ -465,15 +536,32 @@ let db = null, auth = null, docRef = null, cloudReady = false, cloudAvailable = 
 function payload(){ return { books: DATA.books, wishlist: DATA.wishlist, elsewhere: DATA.elsewhere, penguin: DATA.penguin, updatedAt: Date.now() }; }
 /* The library is one document. A save from a page that hasn't received the
    live copy yet would overwrite newer books, so saves wait for it. */
-function cloudSave(){
-  if (!docRef || !cloudReady){ toast("Still connecting to the cloud. Try again in a moment.", true); return false; }
-  docRef.set(payload()).then(() => toast("Saved to the cloud")).catch(e => toast("Couldn't save (" + ((e && e.code) || "error") + ")", true));
+/* Saves never overwrite a newer copy: each save checks the revision it started from
+   inside a transaction. If another device saved first, this save is refused and the
+   page reloads the latest library instead of wiping the other change. */
+let cloudRev = 0;
+function cloudSave(onOk, onFail){
+  if (!docRef || !cloudReady){ toast("Still connecting to the cloud. Try again in a moment.", true); onFail && onFail(); return false; }
+  ensureUids();
+  const base = cloudRev, body = payload();
+  db.runTransaction(async t => {
+    const snap = await t.get(docRef);
+    const cur = snap.exists ? (snap.data().rev || 0) : 0;
+    if (cur !== base) throw { code: "stale" };
+    t.set(docRef, Object.assign(body, { rev: base + 1 }));
+  }).then(() => { cloudRev = base + 1; toast("Saved to the cloud"); })
+    .catch(e => {
+      onFail && onFail(); refresh();
+      toast(e && e.code === "stale" ? "The library changed on another device. I loaded the latest copy, so please try again." : "Couldn't save (" + ((e && e.code) || "error") + ")", true);
+    });
+  if (onOk) onOk(); // update the page at once; undone above if the save is refused
   return true;
 }
 function applyCloud(d, fromServer){
   DATA.books = d.books || []; DATA.wishlist = d.wishlist || []; DATA.elsewhere = d.elsewhere || [];
   DATA.penguin = d.penguin || { classic: [], modern: [] };
-  if (fromServer){ cloudReady = true; }
+  ensureUids();
+  if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
   $("#syncNote").textContent = fromServer ? "Live from the cloud" : "Showing the saved copy";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
@@ -564,22 +652,23 @@ document.addEventListener("click", e => {
   const sh = e.target.closest("[data-shelf]"); if (sh){ flashKey = sh.dataset.shelf; closeSheet(); const id = sh.dataset.room; if (location.hash.slice(1) === "room/" + id){ renderRoom(); runFlash(); } else go("room/" + id); return; }
   const tg = e.target.closest("[data-toggle]"); if (tg){
     if (!document.body.classList.contains("can-edit")) return;
-    const k = tg.dataset.toggle; const cur = DATA.books.some(b => bookKey(b) === k && isRead(b));
-    DATA.books.forEach(b => { if (bookKey(b) === k) b.read = cur ? "" : "yes"; });
-    if (cloudSave()){ closeSheet(); refresh(); } else DATA.books.forEach(b => { if (bookKey(b) === k) b.read = cur ? "yes" : ""; });
+    const ids = tg.dataset.toggle.split(","); const mine = DATA.books.filter(b => ids.includes(b.uid));
+    const cur = mine.some(isRead); const old = mine.map(b => b.read);
+    mine.forEach(b => b.read = cur ? "" : "yes");
+    cloudSave(() => { closeSheet(); refresh(); }, () => mine.forEach((b, i) => b.read = old[i]));
     return;
   }
   const del = e.target.closest("[data-del]"); if (del){
     if (!document.body.classList.contains("can-edit")) return;
-    const k = del.dataset.del, src = del.dataset.src;
-    const arr = src === "wishlist" ? "wishlist" : src === "elsewhere" ? "elsewhere" : "books";
-    confirmSheet("Remove this book from the library?", "Remove", () => {
-      const before = DATA[arr];
-      DATA[arr] = before.filter(b => bookKey(b) !== k);
-      if (!cloudSave()) DATA[arr] = before; else refresh();
+    const ids = del.dataset.del.split(",");
+    confirmSheet(ids.length > 1 ? "Remove this set from the library?" : "Remove this copy from the library?", "Remove", () => {
+      const before = { books: DATA.books, wishlist: DATA.wishlist, elsewhere: DATA.elsewhere };
+      for (const k of ["books", "wishlist", "elsewhere"]) DATA[k] = DATA[k].filter(b => !ids.includes(b.uid));
+      cloudSave(() => refresh(), () => Object.assign(DATA, before));
     });
     return;
   }
+  const ed = e.target.closest("[data-edit]"); if (ed){ if (document.body.classList.contains("can-edit")) editSheet(ed.dataset.edit.split(",")); return; }
   if (e.target.closest(".auth")){ signInOut(); return; }
   if (e.target.closest("#fab")){ addSheet(state.route === "room" ? state.room : null); return; }
   if (e.target === $("#scrim")) closeSheet();

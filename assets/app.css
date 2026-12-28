@@ -18,7 +18,7 @@
   --r:14px;
 }
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%}
+html,body{margin:0}
 body{background:var(--night);color:var(--ivory);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 input,select{font:inherit;color:inherit}
@@ -518,6 +518,10 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
   .room-tools{position:relative;top:auto}
 }
 /* nothing may be wider than the screen (iPhone showed a half-black page when zoomed out) */
-html,body{overflow-x:hidden;max-width:100%}
+html{overflow-x:clip}
 .view{overflow-x:clip}
 #reception .hall-head::before{width:min(900px,100vw)}
+/* edition fields in the add form */
+.edf{grid-column:1/-1;border:1px solid rgba(0,0,0,.1);border-radius:12px;padding:8px 12px}
+.edf summary{cursor:pointer;font-weight:600;color:#5b5140;padding:4px 0}
+.edf .form{margin-top:8px}
