@@ -473,13 +473,14 @@ function bookSheet(id){
     ["Shelf", esc(loc.label)]
   ].filter(Boolean);
   // the exact copy on the shelf, where it has been identified
-  const edFile = (window.LIB_EDITIONS || {})[b.uid] || (window.LIB_EDITIONS || {})[String(b.title || "").trim()];
+  const EDS = window.LIB_EDITIONS || {}, T = String(b.title || "").trim();
+  const edFile = EDS[b.uid] || (src === "penguin" ? EDS["penguin:" + T] : null) || EDS[T];
   const own = { publisher: b.publisher, year: b.year, translator: b.translator, isbn: b.isbn, pages: b.pages, binding: b.binding, series: b.edSeries, cover: b.cover, buy: b.buyUrl ? { name: b.buyName || "Shop", url: b.buyUrl } : null };
   const hasOwn = ["publisher", "year", "translator", "isbn"].some(f => b[f]);
   const ed = hasOwn ? Object.assign({}, edFile || {}, Object.fromEntries(Object.entries(own).filter(([, v]) => v))) : edFile;
   if (ed){
     const edRows = [
-      ed.publisher || ed.year ? ["Edition", esc([ed.publisher, ed.year].filter(Boolean).join(", "))] : null,
+      ed.publisher || ed.year ? ["Edition", esc([ed.publisher, ed.year].filter(Boolean).join(", ")) + (ed.set ? " · set" : "")] : null,
       ed.series ? ["Series", esc(ed.series)] : null,
       ed.translator ? ["Translator", esc(ed.translator)] : null,
       ed.pages ? ["Pages", esc(String(ed.pages)) + (ed.binding ? " · " + esc(ed.binding) : "")] : null,
@@ -500,11 +501,17 @@ function bookSheet(id){
     ${src !== "penguin" ? `<button class="btn danger owner" type="button" data-del="${esc(delUids.join(","))}">${!isSet && b.dup > 1 ? "Remove one copy" : "Remove"}</button>` : ""}
   </div>`;
   const coverHTML = ed && ed.cover
-    ? `<div class="cover photo"><img src="${esc(ed.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy"></div>`
+    ? `<div class="cover photo" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span><img src="${esc(ed.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy" onerror="this.remove()"></div>`
     : `<div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>`;
+  // books with more than one possible edition: the owner picks his on the card
+  const choices = !hasOwn && src !== "penguin" ? ((window.LIB_EDITION_CHOICES || {})[b.uid] || null) : null;
+  const pickHTML = choices && !store.get("lib-nopick", {})[b.uid] ? `<div class="pick owner"><h5>${choices.length > 1 ? "Which edition is yours?" : "Is this your edition?"}</h5><div class="picks">${choices.map((c, i) => `
+    <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
+      <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
+    <button class="linkish" type="button" data-nopick="${esc(b.uid)}">${choices.length > 1 ? "None of these" : "No, it's a different one"}</button></div>` : "";
   openSheet(`<div class="bk">${coverHTML}
     <div><h4>${esc(b.title)}</h4><div class="by">${esc(b.author || "Author unknown")}</div>${status}
-    <dl class="facts">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("")}</dl></div></div>${acts}`);
+    <dl class="facts">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("")}</dl></div></div>${pickHTML}${acts}`);
 }
 /* the book slides off the shelf, turns and opens into the card */
 function pullOut(sp){
@@ -776,6 +783,16 @@ document.addEventListener("click", e => {
     });
     return;
   }
+  const pk = e.target.closest("[data-pick]"); if (pk){
+    if (!document.body.classList.contains("can-edit")) return;
+    const c = ((window.LIB_EDITION_CHOICES || {})[pk.dataset.cu] || [])[+pk.dataset.pick]; if (!c) return;
+    const ids = pk.dataset.uids.split(","), items = DATA.books.concat(DATA.wishlist, DATA.elsewhere).filter(x => ids.includes(x.uid));
+    const old = items.map(x => ({ ...x }));
+    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : "Biblusi"; } });
+    cloudSave(() => { toast("Edition saved"); closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
+    return;
+  }
+  const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); return; }
   const ed = e.target.closest("[data-edit]"); if (ed){ if (document.body.classList.contains("can-edit")) editSheet(ed.dataset.edit.split(",")); return; }
   if (e.target.closest(".auth")){ signInOut(); return; }
   if (e.target.closest("#fab")){ addSheet(state.route === "room" ? state.room : null); return; }
