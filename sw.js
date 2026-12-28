@@ -1,6 +1,6 @@
 /* Keeps the library opening even with no signal or if GitHub Pages hiccups:
    network first, then the last copy saved on the device. */
-const CACHE = "niko-library-v5";
+const CACHE = "niko-library-v6";
 const SHELL = ["./", "index.html", "assets/app.css", "assets/app.js", "assets/data.js", "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png", "assets/scene.js", "assets/vendor/three.module.min.js", "assets/vendor/EffectComposer.js", "assets/vendor/RenderPass.js", "assets/vendor/UnrealBloomPass.js", "assets/vendor/OutputPass.js", "assets/vendor/ShaderPass.js", "assets/vendor/MaskPass.js", "assets/vendor/Pass.js", "assets/vendor/CopyShader.js", "assets/vendor/LuminosityHighPassShader.js", "assets/vendor/OutputShader.js", "assets/vendor/RoomEnvironment.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
