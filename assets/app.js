@@ -681,7 +681,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = fromServer ? "Live from the cloud" : "Showing the saved copy";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 11";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -852,6 +852,9 @@ renderStats();
 route();
 addEventListener("load", initFirebase, { once: true });
 if ("serviceWorker" in navigator && location.protocol === "https:" && !/claude|claudeusercontent/.test(location.hostname)){
-  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {}));
+  // when a new version of the site arrives, reload once so it shows straight away
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (reloaded || !navigator.serviceWorker.controller) return; reloaded = true; location.reload(); });
 }
 }
