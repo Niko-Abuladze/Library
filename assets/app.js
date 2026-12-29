@@ -336,7 +336,8 @@ function doSearch(){
   DATA.elsewhere.forEach(b => all.push([b, "elsewhere"]));
   DATA.penguin.classic.forEach(b => all.push([{ ...b, _set:"Little Black Classics" }, "penguin"]));
   DATA.penguin.modern.forEach(b => all.push([{ ...b, _set:"Modern Classics" }, "penguin"]));
-  const hits = all.filter(([b]) => matches(b, q));
+  const fq0 = fold(q), rank = b => { const t = fold(b.title || ""), a = fold((b.author || "") + " " + (b.authorLatin || "")); return t === fq0 ? 0 : t.startsWith(fq0) ? 1 : t.includes(fq0) ? 2 : a.includes(fq0) ? 3 : hayOf(b).f.includes(fq0) ? 4 : 5; };
+  const hits = all.filter(([b]) => matches(b, q)).map((x, i) => [x, rank(x[0]), i]).sort((p, q2) => p[1] - q2[1] || p[2] - q2[2]).map(x => x[0]);
   if (!hits.length){ out.innerHTML = `<div class="none">Nothing on the shelves matches “${esc(q)}”.</div>`; return; }
   out.innerHTML = hits.slice(0, 40).map(([b, src]) => {
     const loc = locate(b, src);
@@ -722,7 +723,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 17";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 18";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
