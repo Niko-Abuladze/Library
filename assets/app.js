@@ -270,7 +270,7 @@ function renderReception(){
 /* Owner only: books that still wait for an edition pick, first thing in Reception */
 function pendingPicks(){
   const C = window.LIB_EDITION_CHOICES || {}, no = store.get("lib-nopick", {});
-  return dedup(DATA.books).filter(b => C[b.uid] && !no[b.uid] && !["publisher", "year", "translator", "isbn"].some(f => b[f]));
+  return dedup(DATA.books).filter(b => C[b.uid] && !no[b.uid] && !b.edPick && !["publisher", "year", "translator", "isbn"].some(f => b[f]));
 }
 function renderPickList(){
   const box = $("#picklist"); if (!box) return;
@@ -286,8 +286,8 @@ function renderPickList(){
       return `<div class="pick pq-book"><h5>${esc(b.title)} <small>${esc(b.author || "")} · ${esc(r ? r.name : "")}</small></h5><div class="picks">${(C[b.uid] || []).map((c, i) => `
         <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
         <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
-        <button class="linkish" type="button" data-nopick="${esc(b.uid)}">None of these</button></div>`;
-    }).join("")}`;
+        <div class="pq-acts"><button class="btn" type="button" data-edpick="other" data-uids="${esc(uids.join(","))}">I have another edition</button><button class="linkish" type="button" data-edpick="none" data-uids="${esc(uids.join(","))}">I don't have this book</button></div></div>`;
+    }).join("")}${(() => { const other = dedup(DATA.books).filter(b => b.edPick === "other"); return other.length ? `<details class="pq-other"><summary>${other.length} marked "I have another edition", to match from photos later</summary><ul>${other.map(b => `<li>${esc(b.title)} <small>${esc(b.author || "")}</small></li>`).join("")}</ul></details>` : ""; })()}`;
   box.hidden = false;
 }
 function locate(b, src){
@@ -705,7 +705,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 13";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 14";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -822,6 +822,13 @@ document.addEventListener("click", e => {
     const old = items.map(x => ({ ...x }));
     items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : "Biblusi"; } });
     cloudSave(() => { toast("Edition saved"); closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
+    return;
+  }
+  const ep = e.target.closest("[data-edpick]"); if (ep){
+    if (!document.body.classList.contains("can-edit")) return;
+    const ids = ep.dataset.uids.split(","), items = DATA.books.filter(x => ids.includes(x.uid)), v = ep.dataset.edpick;
+    items.forEach(x => { x.edPick = v; });
+    cloudSave(() => { toast(v === "other" ? "Saved: you have another edition" : "Saved: not in your library"); renderPickList(); }, () => items.forEach(x => { delete x.edPick; }));
     return;
   }
   const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); renderPickList(); return; }

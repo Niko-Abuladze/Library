@@ -571,3 +571,5 @@ body.scrolled #room .topbar,body.scrolled #reception .topbar{background:linear-g
 .blist.pq{margin-bottom:6px}
 .pq-book{margin:10px 0;background:rgba(245,234,210,.95);color:#2a1d12;border-radius:12px;padding:10px 12px}
 .pq-book h5 small{display:block;font-weight:400;opacity:.7;font-size:13px}
+.pq-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.pq-other{margin:12px 0 4px;color:#f5ead2;font-size:14px}.pq-other summary{cursor:pointer;color:#ecd291}.pq-other ul{margin:6px 0 0;padding-left:18px}
