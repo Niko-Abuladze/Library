@@ -278,15 +278,16 @@ function renderPickList(){
   if (!list.length){ box.hidden = true; box.innerHTML = ""; return; }
   const C = window.LIB_EDITION_CHOICES || {};
   list.sort((a, b) => (ROOMS.findIndex(r => r.cat === a.category) - ROOMS.findIndex(r => r.cat === b.category)) || String(a.title).localeCompare(String(b.title)));
-  const open = box.dataset.all === "1";
   box.innerHTML = `<div class="pq-head"><h3>Pick your edition</h3><span class="pq-n">${list.length} ${list.length === 1 ? "book" : "books"}</span></div>
-    <p class="pq-sub">Tap a book, then tap <b>This is mine</b> on your cover.</p>
-    <ol class="blist pq">${list.map((b, i) => {
-      const k = bookKey(b); VIEW_LOOKUP.set(k + "@books", { b, src:"books", room: CAT_ROOM[b.category] || "fiction" });
-      const n = (C[b.uid] || []).length, r = ROOM[CAT_ROOM[b.category] || "fiction"];
-      return `<li${!open && i >= 6 ? " hidden" : ""}><button type="button" class="li spine-like" data-open="${esc(k + "@books")}"><b>${esc(b.title)}</b><span>${esc(b.author || "Author unknown")} · ${esc(r ? r.name : "")}</span><em class="want">${n} ${n === 1 ? "edition" : "editions"}</em></button></li>`;
-    }).join("")}</ol>
-    ${list.length > 6 ? `<button type="button" class="linkish" data-pqall>${open ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}`;
+    <p class="pq-sub">Tap <b>This is mine</b> under your cover. It saves at once and the book leaves this list.</p>
+    ${list.map(b => {
+      const k = bookKey(b), uids = (b._uids || [b.uid]).filter(Boolean), r = ROOM[CAT_ROOM[b.category] || "fiction"];
+      VIEW_LOOKUP.set(k + "@books", { b, src:"books", room: CAT_ROOM[b.category] || "fiction" });
+      return `<div class="pick pq-book"><h5>${esc(b.title)} <small>${esc(b.author || "")} · ${esc(r ? r.name : "")}</small></h5><div class="picks">${(C[b.uid] || []).map((c, i) => `
+        <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
+        <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
+        <button class="linkish" type="button" data-nopick="${esc(b.uid)}">None of these</button></div>`;
+    }).join("")}`;
   box.hidden = false;
 }
 function locate(b, src){
