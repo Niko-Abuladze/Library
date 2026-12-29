@@ -264,7 +264,30 @@ function renderReception(){
   const other = DATA.books.filter(isStray);
   $("#trolley").hidden = true;
   if (other.length) console.info("Books with no section, shelved in Fiction:", other.map(b => b.title));
+  renderPickList();
   doSearch();
+}
+/* Owner only: books that still wait for an edition pick, first thing in Reception */
+function pendingPicks(){
+  const C = window.LIB_EDITION_CHOICES || {}, no = store.get("lib-nopick", {});
+  return dedup(DATA.books).filter(b => C[b.uid] && !no[b.uid] && !["publisher", "year", "translator", "isbn"].some(f => b[f]));
+}
+function renderPickList(){
+  const box = $("#picklist"); if (!box) return;
+  const list = ownerOk ? pendingPicks() : [];
+  if (!list.length){ box.hidden = true; box.innerHTML = ""; return; }
+  const C = window.LIB_EDITION_CHOICES || {};
+  list.sort((a, b) => (ROOMS.findIndex(r => r.cat === a.category) - ROOMS.findIndex(r => r.cat === b.category)) || String(a.title).localeCompare(String(b.title)));
+  const open = box.dataset.all === "1";
+  box.innerHTML = `<div class="pq-head"><h3>Pick your edition</h3><span class="pq-n">${list.length} ${list.length === 1 ? "book" : "books"}</span></div>
+    <p class="pq-sub">Tap a book, then tap <b>This is mine</b> on your cover.</p>
+    <ol class="blist pq">${list.map((b, i) => {
+      const k = bookKey(b); VIEW_LOOKUP.set(k + "@books", { b, src:"books", room: CAT_ROOM[b.category] || "fiction" });
+      const n = (C[b.uid] || []).length, r = ROOM[CAT_ROOM[b.category] || "fiction"];
+      return `<li${!open && i >= 6 ? " hidden" : ""}><button type="button" class="li spine-like" data-open="${esc(k + "@books")}"><b>${esc(b.title)}</b><span>${esc(b.author || "Author unknown")} · ${esc(r ? r.name : "")}</span><em class="want">${n} ${n === 1 ? "edition" : "editions"}</em></button></li>`;
+    }).join("")}</ol>
+    ${list.length > 6 ? `<button type="button" class="linkish" data-pqall>${open ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}`;
+  box.hidden = false;
 }
 function locate(b, src){
   if (src === "wishlist") return { room:"wishlist", label:"Acquisitions" };
@@ -681,7 +704,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 11";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 12";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -716,6 +739,7 @@ function runFlash(){
 async function updateAuth(user){
   const owner = await isOwner(user); ownerOk = owner;
   document.body.classList.toggle("can-edit", owner);
+  renderPickList();
   $$(".authlbl").forEach(l => l.textContent = owner ? "Signed in" : user ? "Wrong account" : "Sign in");
 }
 function initFirebase(){
@@ -799,7 +823,8 @@ document.addEventListener("click", e => {
     cloudSave(() => { toast("Edition saved"); closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
     return;
   }
-  const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); return; }
+  const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); renderPickList(); return; }
+  if (e.target.closest("[data-pqall]")){ const box = $("#picklist"); box.dataset.all = box.dataset.all === "1" ? "" : "1"; renderPickList(); return; }
   const ed = e.target.closest("[data-edit]"); if (ed){ if (document.body.classList.contains("can-edit")) editSheet(ed.dataset.edit.split(",")); return; }
   if (e.target.closest(".auth")){ signInOut(); return; }
   if (e.target.closest("#fab")){ addSheet(state.route === "room" ? state.room : null); return; }

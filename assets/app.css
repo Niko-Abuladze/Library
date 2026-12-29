@@ -560,3 +560,12 @@ body.scrolled #room .topbar,body.scrolled #reception .topbar{background:linear-g
 .cover.photo{position:relative;background:linear-gradient(160deg,var(--c1),var(--c2))}
 .cover.photo img{position:absolute;inset:0}
 .cover.photo:not(:has(img)){padding:14px 12px}
+
+/* pick-your-edition list (owner only, Reception) */
+.picklist{max-width:880px;margin:14px auto 6px;padding:14px 16px 10px;border-radius:16px;background:rgba(10,20,17,.62);border:1px solid rgba(236,210,145,.35);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.picklist[hidden]{display:none}
+.pq-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.pq-head h3{margin:0;font-size:19px;color:#f5ead2}
+.pq-n{font-size:14px;color:#ecd291;font-weight:600}
+.pq-sub{margin:4px 0 8px;font-size:14px;color:rgba(245,234,210,.75)}
+.blist.pq{margin-bottom:6px}

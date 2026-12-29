@@ -1,7 +1,7 @@
 /* Keeps the library opening even with no signal or if GitHub Pages hiccups:
    network first, then the last copy saved on the device. */
-const CACHE = "niko-library-v11";
-const SHELL = ["./", "index.html", "assets/app.css?v=11", "assets/app.js?v=11", "assets/data.js?v=11", "assets/editions.js?v=11", "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png", "assets/scene.js?v=11", "assets/vendor/three.module.min.js", "assets/vendor/EffectComposer.js", "assets/vendor/RenderPass.js", "assets/vendor/UnrealBloomPass.js", "assets/vendor/OutputPass.js", "assets/vendor/ShaderPass.js", "assets/vendor/MaskPass.js", "assets/vendor/Pass.js", "assets/vendor/CopyShader.js", "assets/vendor/LuminosityHighPassShader.js", "assets/vendor/OutputShader.js", "assets/vendor/RoomEnvironment.js"];
+const CACHE = "niko-library-v12";
+const SHELL = ["./", "index.html", "assets/app.css?v=12", "assets/app.js?v=12", "assets/data.js?v=12", "assets/editions.js?v=12", "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png", "assets/scene.js?v=12", "assets/vendor/three.module.min.js", "assets/vendor/EffectComposer.js", "assets/vendor/RenderPass.js", "assets/vendor/UnrealBloomPass.js", "assets/vendor/OutputPass.js", "assets/vendor/ShaderPass.js", "assets/vendor/MaskPass.js", "assets/vendor/Pass.js", "assets/vendor/CopyShader.js", "assets/vendor/LuminosityHighPassShader.js", "assets/vendor/OutputShader.js", "assets/vendor/RoomEnvironment.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
