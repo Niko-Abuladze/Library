@@ -264,7 +264,6 @@ function renderReception(){
   const other = DATA.books.filter(isStray);
   $("#trolley").hidden = true;
   if (other.length) console.info("Books with no section, shelved in Fiction:", other.map(b => b.title));
-  renderPickList();
   doSearch();
 }
 /* Owner only: books that still wait for an edition pick, first thing in Reception */
@@ -553,7 +552,7 @@ function bookSheet(id){
     : src !== "penguin" ? ownCoverHTML(b)
     : `<div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>`;
   // books with more than one possible edition: the owner picks his on the card
-  const choices = !hasOwn && src !== "penguin" ? ((window.LIB_EDITION_CHOICES || {})[b.uid] || null) : null;
+  const choices = !hasOwn && !b.edPick && src !== "penguin" ? ((window.LIB_EDITION_CHOICES || {})[b.uid] || null) : null;
   const pickHTML = choices && !store.get("lib-nopick", {})[b.uid] ? `<div class="pick owner"><h5>${choices.length > 1 ? "Which edition is yours?" : "Is this your edition?"}</h5><div class="picks">${choices.map((c, i) => `
     <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
       <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
@@ -723,7 +722,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 16";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 17";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -758,7 +757,6 @@ function runFlash(){
 async function updateAuth(user){
   const owner = await isOwner(user); ownerOk = owner;
   document.body.classList.toggle("can-edit", owner);
-  renderPickList();
   $$(".authlbl").forEach(l => l.textContent = owner ? "Signed in" : user ? "Wrong account" : "Sign in");
 }
 function initFirebase(){
@@ -846,10 +844,10 @@ document.addEventListener("click", e => {
     if (!document.body.classList.contains("can-edit")) return;
     const ids = ep.dataset.uids.split(","), items = DATA.books.filter(x => ids.includes(x.uid)), v = ep.dataset.edpick;
     items.forEach(x => { x.edPick = v; });
-    cloudSave(() => { toast("Saved: this one gets our own cover"); renderPickList(); }, () => items.forEach(x => { delete x.edPick; }));
+    cloudSave(() => { toast("Saved: this one gets our own cover"); }, () => items.forEach(x => { delete x.edPick; }));
     return;
   }
-  const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); renderPickList(); return; }
+  const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); return; }
   if (e.target.closest("[data-pqall]")){ const box = $("#picklist"); box.dataset.all = box.dataset.all === "1" ? "" : "1"; renderPickList(); return; }
   const ed = e.target.closest("[data-edit]"); if (ed){ if (document.body.classList.contains("can-edit")) editSheet(ed.dataset.edit.split(",")); return; }
   if (e.target.closest(".auth")){ signInOut(); return; }
