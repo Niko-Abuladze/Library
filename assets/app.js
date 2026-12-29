@@ -279,15 +279,15 @@ function renderPickList(){
   const C = window.LIB_EDITION_CHOICES || {};
   list.sort((a, b) => (ROOMS.findIndex(r => r.cat === a.category) - ROOMS.findIndex(r => r.cat === b.category)) || String(a.title).localeCompare(String(b.title)));
   box.innerHTML = `<div class="pq-head"><h3>Pick your edition</h3><span class="pq-n">${list.length} ${list.length === 1 ? "book" : "books"}</span></div>
-    <p class="pq-sub">Tap <b>This is mine</b> under your cover. It saves at once and the book leaves this list.</p>
+    <p class="pq-sub">Tap <b>This is mine</b> under your cover, or <b>None of these</b>. Each tap saves at once and the book leaves this list.</p>
     ${list.map(b => {
       const k = bookKey(b), uids = (b._uids || [b.uid]).filter(Boolean), r = ROOM[CAT_ROOM[b.category] || "fiction"];
       VIEW_LOOKUP.set(k + "@books", { b, src:"books", room: CAT_ROOM[b.category] || "fiction" });
       return `<div class="pick pq-book"><h5>${esc(b.title)} <small>${esc(b.author || "")} · ${esc(r ? r.name : "")}</small></h5><div class="picks">${(C[b.uid] || []).map((c, i) => `
         <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
         <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
-        <div class="pq-acts"><button class="btn" type="button" data-edpick="other" data-uids="${esc(uids.join(","))}">I have another edition</button><button class="linkish" type="button" data-edpick="none" data-uids="${esc(uids.join(","))}">I don't have this book</button></div></div>`;
-    }).join("")}${(() => { const other = dedup(DATA.books).filter(b => b.edPick === "other"); return other.length ? `<details class="pq-other"><summary>${other.length} marked "I have another edition", to match from photos later</summary><ul>${other.map(b => `<li>${esc(b.title)} <small>${esc(b.author || "")}</small></li>`).join("")}</ul></details>` : ""; })()}`;
+        <div class="pq-acts"><button class="linkish" type="button" data-edpick="none" data-uids="${esc(uids.join(","))}">None of these (gets our own cover)</button></div></div>`;
+    }).join("")}`;
   box.hidden = false;
 }
 function locate(b, src){
@@ -705,7 +705,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 14";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 15";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -828,7 +828,7 @@ document.addEventListener("click", e => {
     if (!document.body.classList.contains("can-edit")) return;
     const ids = ep.dataset.uids.split(","), items = DATA.books.filter(x => ids.includes(x.uid)), v = ep.dataset.edpick;
     items.forEach(x => { x.edPick = v; });
-    cloudSave(() => { toast(v === "other" ? "Saved: you have another edition" : "Saved: not in your library"); renderPickList(); }, () => items.forEach(x => { delete x.edPick; }));
+    cloudSave(() => { toast("Saved: this one gets our own cover"); renderPickList(); }, () => items.forEach(x => { delete x.edPick; }));
     return;
   }
   const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); renderPickList(); return; }
