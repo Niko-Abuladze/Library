@@ -458,6 +458,22 @@ function applyRoomFilter(){
 
 /* ---------------- Book sheet ---------------- */
 let sheetReturn = null;
+/* Our own edition: a designed cover for every book with no real cover photo */
+const OWN = [["#6e1f2b","#e2c27a"],["#1f3557","#e2c27a"],["#1f5a45","#ecd291"],["#b07a24","#2a1d12","#2a1d12"],["#1f6f68","#f5ead2"],["#4e2a5e","#e2c27a"],["#a4462a","#f5ead2"],["#26262b","#e2c27a"]];
+function ownCoverHTML(b){
+  const [c, g, fg] = OWN[hashStr(bookKey(b)) % OWN.length];
+  const au = b.author && !/უცნობია|^unknown$/i.test(b.author) ? b.author : "";
+  return `<div class="cover own" style="--oc:${c};--og:${g};${fg ? "--ofg:" + fg : ""}"><svg class="orn" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 6v28M8 14c6 0 12 2 12 6 0-4 6-6 12-6M8 22c6 0 12 2 12 6 0-4 6-6 12-6"/><circle cx="20" cy="6" r="2"/></svg><div class="mid"><div class="t">${esc(b.title)}</div>${au ? `<div class="rl"></div><div class="a">${esc(au)}</div>` : ""}</div><svg class="nl" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3" aria-label="Niko's Library edition"><circle cx="13" cy="13" r="11.5"/><text x="13" y="17" text-anchor="middle" font-family="Georgia,serif" font-size="11" font-weight="700" fill="currentColor" stroke="none">NL</text></svg></div>`;
+}
+function fitOwn(root){
+  (root || document).querySelectorAll(".cover.own .mid").forEach(m => {
+    const t = m.querySelector(".t"), a = m.querySelector(".a");
+    const over = () => { const r = t.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(t); for (const q of g.getClientRects()) if (q.left < r.left - .5 || q.right > r.right + .5) return true; const k = [...m.children]; return k[k.length - 1].getBoundingClientRect().bottom - k[0].getBoundingClientRect().top > m.getBoundingClientRect().height - 4; };
+    let f = 15; t.style.overflowWrap = "normal"; t.style.fontSize = f + "px"; if (a) a.style.fontSize = "10.5px";
+    while (over() && f > 8){ f -= .5; t.style.fontSize = f + "px"; if (a) a.style.fontSize = Math.max(8, Math.min(10.5, f * .7)) + "px"; }
+    if (over()) t.style.overflowWrap = "anywhere";
+  });
+}
 function openSheet(html){
   const sh = $("#sheet");
   if (!sh.classList.contains("on")) sheetReturn = document.activeElement;
@@ -466,6 +482,7 @@ function openSheet(html){
   $("#scrim").classList.add("on"); sh.classList.add("on");
   const h = sh.querySelector("h3,h4"); if (h){ h.id = "sheetTitle"; sh.setAttribute("aria-labelledby", "sheetTitle"); }
   sh.tabIndex = -1;
+  fitOwn(sh); if (document.fonts) document.fonts.ready.then(() => fitOwn(sh));
   setTimeout(() => { const f = sh.querySelector("input,select"); (f && !matchMedia("(hover: none)").matches ? f : sh).focus({ preventScroll: true }); }, 60);
 }
 function closeSheet(){
@@ -533,6 +550,7 @@ function bookSheet(id){
   </div>`;
   const coverHTML = ed && ed.cover
     ? `<div class="cover photo" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span><img src="${esc(ed.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy" onerror="this.remove()"></div>`
+    : src !== "penguin" ? ownCoverHTML(b)
     : `<div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>`;
   // books with more than one possible edition: the owner picks his on the card
   const choices = !hasOwn && src !== "penguin" ? ((window.LIB_EDITION_CHOICES || {})[b.uid] || null) : null;
@@ -705,7 +723,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 15";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 16";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();

@@ -1,3 +1,5 @@
+@font-face{font-family:"Noto Serif Georgian";font-weight:500;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-georgian@5.3.2/files/noto-serif-georgian-georgian-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Noto Serif Georgian";font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-georgian@5.3.2/files/noto-serif-georgian-georgian-700-normal.woff2) format("woff2")}
 /* Niko's Library styles. Later blocks refine earlier ones; dead overridden declarations were removed on 28 Dec 2026. */
 /* ================================================================
    Niko's Library: a building you walk into
@@ -573,3 +575,18 @@ body.scrolled #room .topbar,body.scrolled #reception .topbar{background:linear-g
 .pq-book h5 small{display:block;font-weight:400;opacity:.7;font-size:13px}
 .pq-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
 .pq-other{margin:12px 0 4px;color:#f5ead2;font-size:14px}.pq-other summary{cursor:pointer;color:#ecd291}.pq-other ul{margin:6px 0 0;padding-left:18px}
+
+/* our own edition covers */
+.bk{grid-template-columns:140px minmax(0,1fr)}
+@media (max-width:600px){.bk{grid-template-columns:118px minmax(0,1fr)}}
+.cover.own{border-radius:5px;padding:9px 7px 8px;justify-content:space-between;text-align:center;color:var(--ofg,#f5ead2);
+ background:linear-gradient(100deg,rgba(0,0,0,.35) 0,rgba(0,0,0,0) 9%,rgba(255,255,255,.06) 11%,rgba(0,0,0,0) 14%),var(--oc);box-shadow:0 18px 30px -14px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.06)}
+.cover.own::after{display:none}
+.cover.own::before{content:"";position:absolute;inset:5px 5px 5px 9px;border:1px solid var(--og);border-radius:2px;opacity:.85;pointer-events:none}
+.cover.own .orn{width:18px;height:18px;margin:2px auto 0;color:var(--og);flex:none}
+.cover.own .nl{width:16px;height:16px;margin:0 auto;color:var(--og);flex:none}
+.cover.own .mid{flex:1;display:flex;flex-direction:column;justify-content:safe center;min-height:0;padding:4px 6px 4px 8px}
+.cover.own .mid>*{flex:none}
+.cover.own .t{font:700 15px/1.4 "Noto Serif Georgian",var(--display),serif;overflow-wrap:normal;display:block}
+.cover.own .rl{width:40%;height:1px;background:var(--og);margin:6px auto;opacity:.7}
+.cover.own .a{font:500 10.5px/1.45 "Noto Serif Georgian",var(--sans),serif;opacity:.9;display:block}
