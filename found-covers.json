@@ -1,0 +1,88 @@
+{
+ "b-1798666993393": {
+  "title": "კავკასია",
+  "at": "2026-12-30",
+  "shops": [
+   "Biblusi",
+   "Palitra L"
+  ],
+  "options": [
+   {
+    "publisher": "არტანუჯი",
+    "year": "2020",
+    "translator": "დავით მერკვილაძე",
+    "isbn": "9789941487675",
+    "pages": "268",
+    "binding": "მაგარი",
+    "cover": "https://apiv1.biblusi.ge/storage/book/GzmGIU4EMafwLJlozVgS8RROqeRrIA2fnqgullOB.jpg",
+    "url": "https://biblusi.ge/products/8546"
+   },
+   {
+    "publisher": "ელფი",
+    "year": "2018",
+    "translator": "ანა წერეთელი",
+    "isbn": "9789941464942",
+    "pages": "9",
+    "binding": "რბილი",
+    "cover": "https://apiv1.biblusi.ge/storage/book/h77SvHFAWx3Zetc6AmRc3xSjKIyfzfHZmOZxDhYq.png",
+    "url": "https://biblusi.ge/products/8042"
+   },
+   {
+    "publisher": "საქართველოს უნივერსიტეტის გამომცემლობა",
+    "year": "2008",
+    "isbn": "2000000000534",
+    "cover": "https://apiv1.biblusi.ge/storage/book/6qnoNoc5G1nnMCvKi8bV7ixouHBsO2tbjSTZ8bi6.png",
+    "url": "https://biblusi.ge/products/12251"
+   }
+  ]
+ },
+ "b-1798667120359": {
+  "title": "ორი გადაჯაჭვული ცხოვრება",
+  "at": "2026-12-30",
+  "shops": [
+   "Biblusi",
+   "Agora Books",
+   "Palitra L"
+  ],
+  "options": [
+   {
+    "publisher": "აგორა",
+    "year": "2026",
+    "translator": "ირინა ლაბაძე",
+    "isbn": "9789941997273",
+    "pages": "328",
+    "cover": "https://agorabooks.ge/storage/images/6ac0b03bcf0c8-FB_IMG_1791012723894.jpg",
+    "url": "https://agorabooks.ge/ka/books/327"
+   }
+  ]
+ },
+ "b-1798668085038": {
+  "title": "ანწუხელიძე ომის ნამსხვრევები",
+  "at": "2026-12-30",
+  "shops": [
+   "Biblusi",
+   "Agora Books",
+   "Palitra L"
+  ],
+  "options": [
+   {
+    "publisher": "პალიტრა L",
+    "year": "2026",
+    "isbn": "9789941388620",
+    "pages": "312",
+    "binding": "რბილი",
+    "cover": "https://apiv1.biblusi.ge/storage/book/5RMXo8nnjsDtogSs5wjM61jE9FrYsgmgJLLMCwoR.jpg",
+    "url": "https://biblusi.ge/products/28690"
+   },
+   {
+    "publisher": "გამომცემლობა პალიტრა L",
+    "year": "2026",
+    "isbn": "9789941388637",
+    "pages": "312",
+    "binding": "მაგარი",
+    "cover": "https://apiv1.biblusi.ge/storage/book/AfTsYsHYaapQQCAZLW2acOT1332m5o6DhHfl6Frj.webp",
+    "url": "https://biblusi.ge/products/28886"
+   }
+  ]
+ }
+}
