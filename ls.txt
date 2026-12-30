@@ -1,0 +1,14 @@
+total 1164
+drwxr-xr-x 2 runner runner   4096 Dec 30 21:39 .
+drwxr-xr-x 3 runner runner   4096 Dec 30 21:39 ..
+-rw-r--r-- 1 runner runner 203466 Dec 30 21:39 akti.html
+-rw-r--r-- 1 runner runner 203481 Dec 30 21:39 akti2.html
+-rw-r--r-- 1 runner runner    501 Dec 30 21:39 artanuji.html
+-rw-r--r-- 1 runner runner   1679 Dec 30 21:39 codes.txt
+-rw-r--r-- 1 runner runner  19867 Dec 30 21:39 litera.html
+-rw-r--r-- 1 runner runner      0 Dec 30 21:39 ls.txt
+-rw-r--r-- 1 runner runner 406729 Dec 30 21:39 palitral.html
+-rw-r--r-- 1 runner runner 290231 Dec 30 21:39 palitral2.html
+-rw-r--r-- 1 runner runner  25569 Dec 30 21:39 saba.html
+-rw-r--r-- 1 runner runner   5475 Dec 30 21:39 sulakauri.html
+-rw-r--r-- 1 runner runner   5396 Dec 30 21:39 sulakauri2.html
