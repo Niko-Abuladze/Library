@@ -78,7 +78,38 @@ async function palitra(b){
   return { ok: true, options };
 }
 
-const SHOPS = { Biblusi: biblusi, "Palitra L": palitra };
+/* ---------- Agora Books (publisher's own shop) ---------- */
+const AGORA = "https://agorabooks.ge";
+const textOf = html => decode(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, "\n")).replace(/ *\n[\s\n]*/g, "\n");
+export function agoraLinks(html){
+  const out = [], re = /href="(?:https:\/\/(?:www\.)?agorabooks\.ge)?\/ka\/books\/(\d+)"/g; let m;
+  while ((m = re.exec(html))) if (!out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+export function agoraBook(html){
+  const h1 = decode(((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || "").replace(/<[^>]+>/g, ""));
+  const img = (html.match(/(?:src|href)="((?:https:\/\/agorabooks\.ge)?\/?storage\/images\/[^"]+)"/) || [])[1] || "";
+  const t = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+  const f = re => decode((t.match(re) || [])[1]);
+  return { title: h1, cover: img ? encodeURI(decodeURI(img.startsWith("http") ? img : AGORA + "/" + img.replace(/^\//, ""))) : "",
+    author: f(/ავტორი:\s*([^:]+?)\s+(?:გამოცემის|მთარგმნ|გვერდ|ენა|ISBN)/), year: f(/გამოცემის წელი:\s*(\d{4})/),
+    translator: f(/მთარგმნელი:\s*([^:]+?)\s+(?:გვერდ|ყდის|ენა|კატეგ|ISBN)/), pages: f(/გვერდების რაოდენობა:\s*(\d+)/),
+    isbn: f(/ISBN:\s*([0-9X][0-9X -]{8,20}[0-9X])/i).replace(/[^0-9X]/gi, "") };
+}
+async function agora(b){
+  const html = await get(`${AGORA}/ka/search?term=${encodeURIComponent(b.title)}`);
+  if (!html) return { ok: false, options: [] };
+  const options = [];
+  for (const id of agoraLinks(html).slice(0, 6)){
+    const p = await get(`${AGORA}/ka/books/${id}`); if (!p) continue;
+    const d = agoraBook(p);
+    if (!titleOk(d.title, b.title)) continue;
+    options.push({ publisher: "აგორა", year: d.year, translator: d.translator, isbn: d.isbn, pages: d.pages, cover: d.cover, url: `${AGORA}/ka/books/${id}`, _title: d.title, _author: d.author });
+  }
+  return { ok: true, options };
+}
+
+const SHOPS = { Biblusi: biblusi, "Agora Books": agora, "Palitra L": palitra };
 
 export async function searchBook(b){
   let all = [];
@@ -122,7 +153,9 @@ async function main(){
   const found = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
   const doc = await (await fetch(FIRESTORE)).json();
   const books = conv(doc.fields.books).concat(conv(doc.fields.wishlist || { arrayValue: {} }));
-  const wait = books.filter(b => b.edWait && !b.edPick && !b.cover && b.uid && !found[b.uid]);
+  const shopNames = Object.keys(SHOPS);
+  const wait = books.filter(b => b.edWait && !b.edPick && !b.cover && b.uid &&
+    (!found[b.uid] || (!found[b.uid].options.length && shopNames.some(n => !(found[b.uid].shops || []).some(x => x.startsWith(n))))));
   console.log(`cloud version ${conv(doc.fields.rev)}: ${wait.length} new ${wait.length === 1 ? "book" : "books"} to search`);
   for (const b of wait.slice(0, MAX_BOOKS)){
     const r = await searchBook(b);

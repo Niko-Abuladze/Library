@@ -912,7 +912,7 @@ document.addEventListener("click", e => {
     const c = (choicesFor(all.find(x => x.uid === pk.dataset.cu)) || [])[+pk.dataset.pick]; if (!c) return;
     const ids = pk.dataset.uids.split(","), items = all.filter(x => ids.includes(x.uid));
     const old = items.map(x => ({ ...x }));
-    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover", "pages", "binding"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : /palitral/.test(c.url) ? "Palitra L" : /openlibrary/.test(c.url) ? "Open Library" : /google/.test(c.url) ? "Google Books" : "Biblusi"; } delete x.edWait; delete x.edChoices; });
+    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover", "pages", "binding"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : /palitral/.test(c.url) ? "Palitra L" : /agorabooks/.test(c.url) ? "Agora Books" : /openlibrary/.test(c.url) ? "Open Library" : /google/.test(c.url) ? "Google Books" : "Biblusi"; } delete x.edWait; delete x.edChoices; });
     cloudSave(() => { toast("Edition saved"); closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
     return;
   }
