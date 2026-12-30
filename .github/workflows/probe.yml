@@ -1,0 +1,23 @@
+name: probe biblusi
+on:
+  push:
+    branches: [probe]
+permissions:
+  contents: write
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir out && cd out
+          UA="Mozilla/5.0 (compatible; NikoLibrary/1.0)"
+          curl -sL -A "$UA" "https://biblusi.ge/search-result?q=%E1%83%91%E1%83%90%E1%83%91%E1%83%A3%E1%83%90%E1%83%AC%E1%83%95%E1%83%94%E1%83%A0%E1%83%90%E1%83%A1&page=1" -o search.html -w "search %{http_code}\n" > codes.txt
+          curl -sL -A "$UA" "https://biblusi.ge/products/2356" -o product.html -w "product %{http_code}\n" >> codes.txt
+          grep -oE 'src="[^"]*\.js"' search.html | sed 's/src="//;s/"$//' | head -15 > scripts.txt || true
+          for s in $(cat scripts.txt); do case "$s" in http*) u="$s";; /*) u="https://biblusi.ge$s";; *) u="https://biblusi.ge/$s";; esac; curl -sL -A "$UA" "$u" | grep -oE 'apiv1\.biblusi\.ge[^"'"'"' ]{0,80}|"/api/[^"]{0,60}"|"[a-z/_-]*search[a-z/_-]*"' | sort -u >> api.txt; done
+          ls -la > ls.txt
+      - run: |
+          cd out
+          git init -q && git checkout -q -b probe-out
+          git add -A && git -c user.name=bot -c user.email=bot@example.com commit -q -m out
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" probe-out
