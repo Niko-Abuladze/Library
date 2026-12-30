@@ -108,6 +108,12 @@ const conv = v => v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fiel
 
 async function main(){
   const args = process.argv.slice(2);
+  if (args[0] === "--test" && /^https:\/\/agorabooks\.ge\//.test(args[1] || "")){ // look at a shop page while building its reader
+    const h = await get(args[1]) || ""; console.log("length", h.length);
+    for (const re of [/<form[^>]*>/g, /name="[a-z_]*"/g, /href="[^"]*(books|search)[^"]*"/g, /storage\/images\/[^"' )]+/g, /ISBN[^<]{0,40}/g, /<h[1-4][^>]*>[^<]{0,120}/g])
+      console.log(re.source, [...new Set(h.match(re) || [])].slice(0, 25));
+    const i = h.indexOf("/ka/books/"); console.log(h.slice(Math.max(0, i - 600), i + 900)); return;
+  }
   if (args[0] === "--test"){
     const r = await searchBook({ title: args[1], author: args[2] || "", publisher: args[3] || "" });
     console.log(JSON.stringify(r, null, 1)); return;
