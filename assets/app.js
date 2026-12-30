@@ -263,26 +263,33 @@ function renderReception(){
       }).join("")}</div>`).join("");
   const other = DATA.books.filter(isStray);
   $("#trolley").hidden = true;
+  renderPickList();
   if (other.length) console.info("Books with no section, shelved in Fiction:", other.map(b => b.title));
   doSearch();
 }
 /* Owner only: books that still wait for an edition pick, first thing in Reception */
+/* the edition options a book still waits on: the hand-checked list, or the ones found when it was added */
+function choicesFor(b){
+  if (!b || b.edPick || b.cover) return null;
+  const C = window.LIB_EDITION_CHOICES || {};
+  if (C[b.uid] && (b.edWait || !["publisher", "year", "translator", "isbn"].some(f => b[f]))) return C[b.uid];
+  return Array.isArray(b.edChoices) && b.edChoices.length ? b.edChoices : null;
+}
 function pendingPicks(){
-  const C = window.LIB_EDITION_CHOICES || {}, no = store.get("lib-nopick", {});
-  return dedup(DATA.books).filter(b => C[b.uid] && !no[b.uid] && !b.edPick && !["publisher", "year", "translator", "isbn"].some(f => b[f]));
+  const no = store.get("lib-nopick", {});
+  return dedup(DATA.books.concat(DATA.wishlist)).filter(b => !no[b.uid] && choicesFor(b));
 }
 function renderPickList(){
   const box = $("#picklist"); if (!box) return;
   const list = ownerOk ? pendingPicks() : [];
   if (!list.length){ box.hidden = true; box.innerHTML = ""; return; }
-  const C = window.LIB_EDITION_CHOICES || {};
   list.sort((a, b) => (ROOMS.findIndex(r => r.cat === a.category) - ROOMS.findIndex(r => r.cat === b.category)) || String(a.title).localeCompare(String(b.title)));
   box.innerHTML = `<div class="pq-head"><h3>Pick your edition</h3><span class="pq-n">${list.length} ${list.length === 1 ? "book" : "books"}</span></div>
     <p class="pq-sub">Tap <b>This is mine</b> under your cover, or <b>None of these</b>. Each tap saves at once and the book leaves this list.</p>
     ${list.map(b => {
       const k = bookKey(b), uids = (b._uids || [b.uid]).filter(Boolean), r = ROOM[CAT_ROOM[b.category] || "fiction"];
       VIEW_LOOKUP.set(k + "@books", { b, src:"books", room: CAT_ROOM[b.category] || "fiction" });
-      return `<div class="pick pq-book"><h5>${esc(b.title)} <small>${esc(b.author || "")} · ${esc(r ? r.name : "")}</small></h5><div class="picks">${(C[b.uid] || []).map((c, i) => `
+      return `<div class="pick pq-book"><h5>${esc(b.title)} <small>${esc(b.author || "")} · ${esc(r ? r.name : "")}</small></h5><div class="picks">${choicesFor(b).map((c, i) => `
         <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
         <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
         <div class="pq-acts"><button class="linkish" type="button" data-edpick="none" data-uids="${esc(uids.join(","))}">None of these (gets our own cover)</button></div></div>`;
@@ -549,15 +556,16 @@ function bookSheet(id){
     ${src !== "penguin" ? `<button class="btn danger owner" type="button" data-del="${esc(delUids.join(","))}">${!isSet && b.dup > 1 ? "Remove one copy" : "Remove"}</button>` : ""}
   </div>`;
   const coverHTML = ed && ed.cover
-    ? `<div class="cover photo" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span><img src="${esc(ed.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy" onerror="this.remove()"></div>`
+    ? `<div class="cover photo" style="--c1:${c1};--c2:${c2};--fg:${fg}"${src !== "penguin" ? ` data-own="${esc(ownCoverHTML(b))}"` : ""}><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span><img src="${esc(ed.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy" onerror="ownSwap(this)"></div>`
     : src !== "penguin" ? ownCoverHTML(b)
     : `<div class="cover" style="--c1:${c1};--c2:${c2};--fg:${fg}"><b>${esc(b.title)}</b><span>${esc(b.author || "")}</span></div>`;
   // books with more than one possible edition: the owner picks his on the card
-  const choices = !hasOwn && !b.edPick && src !== "penguin" ? ((window.LIB_EDITION_CHOICES || {})[b.uid] || null) : null;
+  const choices = src !== "penguin" && !(ed && ed.cover) ? choicesFor(b) : null;
   const pickHTML = choices && !store.get("lib-nopick", {})[b.uid] ? `<div class="pick owner"><h5>${choices.length > 1 ? "Which edition is yours?" : "Is this your edition?"}</h5><div class="picks">${choices.map((c, i) => `
     <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
       <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
-    <button class="linkish" type="button" data-nopick="${esc(b.uid)}">${choices.length > 1 ? "None of these" : "No, it's a different one"}</button></div>` : "";
+    <button class="linkish" type="button" data-edpick="none" data-uids="${esc(uids.join(","))}">${choices.length > 1 ? "None of these (keeps our cover)" : "No, keep our cover"}</button></div>`
+    : b.edWait && !b.edPick && !(ed && ed.cover) && src !== "penguin" ? `<p class="edwait owner">Real cover: still looking for your edition. Our cover stays until you pick one.</p>` : "";
   openSheet(`<div class="bk">${coverHTML}
     <div><h4>${esc(b.title)}</h4><div class="by">${esc(b.author || "Author unknown")}</div>${status}
     <dl class="facts">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("")}</dl></div></div>${pickHTML}${acts}`);
@@ -662,6 +670,7 @@ function addBook(){
     translator: $("#f-tr").value.trim(), publisher: $("#f-pub").value.trim(), year: $("#f-year").value.trim(), isbn: $("#f-isbn").value.trim() };
   book.uid = (want ? "w-" : "b-") + book.id;
   for (const f of ["translator", "publisher", "year", "isbn"]) if (!book[f]) delete book[f];
+  book.edWait = true; // shows our designed cover until a real edition is picked or refused
   const list = want ? DATA.wishlist : DATA.books;
   list.push(book);
   renderStats();
@@ -671,8 +680,66 @@ function addBook(){
   flashKey = bookKey(book);
   go("room/" + id);
   if (location.hash.slice(1) === "room/" + id) openRoom(id);
+  lookForEditions(book);
 }
 let flashKey = "";
+
+/* Real covers for a new book, found in the background after it is saved.
+   Open Library and Google Books answer pages from any site. Georgian shops don't,
+   so a book with nothing found here keeps edWait and Claude searches them. */
+function fetchJSON(url){
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+  return fetch(url, { signal: ctl.signal }).then(r => r.ok ? r.json() : null).catch(() => null).finally(() => clearTimeout(t));
+}
+const yearOf = d => (String(d || "").match(/\b(1[5-9]|20)\d\d\b/) || [""])[0];
+const norm = x => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const OL_LANG = { en:"eng", ru:"rus", es:"spa", ka:"geo", fr:"fre", de:"ger", it:"ita" };
+async function findEditions(b){
+  const out = [], seen = new Set(), isbn = String(b.isbn || "").replace(/[^0-9X]/gi, "");
+  const add = c => { if (!c.cover || seen.has(c.cover) || (c.isbn && seen.has(c.isbn))) return; seen.add(c.cover); if (c.isbn) seen.add(c.isbn); for (const k of Object.keys(c)) if (!c[k]) delete c[k]; out.push(c); };
+  const fromOL = e => ({ publisher: (e.publishers || [])[0], year: yearOf(e.publish_date), translator: (e.translated_by || [])[0], isbn: (e.isbn_13 || e.isbn_10 || [])[0],
+    cover: e.covers && e.covers[0] > 0 ? `https://covers.openlibrary.org/b/id/${e.covers[0]}-L.jpg` : "", url: e.key ? "https://openlibrary.org" + e.key : "" });
+  const pubFirst = (a, z) => { const p = String(b.publisher || "").toLowerCase().split(/\s+/)[0]; const m = x => p && String(x.publisher || "").toLowerCase().includes(p) ? 0 : 1; return m(a) - m(z) || (+z.year || 0) - (+a.year || 0); };
+  // 1. the exact ISBN he typed
+  if (isbn){
+    const e = await fetchJSON(`https://openlibrary.org/isbn/${isbn}.json`);
+    if (e) add(fromOL(e));
+  }
+  // 2. editions of the same work, in the book's language
+  const T = b.origTitle || b.title, A = b.authorLatin || b.author;
+  const s = await fetchJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(T)}&author=${encodeURIComponent(A)}&limit=1&fields=key`);
+  const w = s && s.docs && s.docs[0] && s.docs[0].key;
+  if (w){
+    const eds = await fetchJSON(`https://openlibrary.org${w}/editions.json?limit=200`);
+    const L = OL_LANG[b.lang];
+    ((eds && eds.entries) || []).filter(e => e.covers && e.covers[0] > 0 && (!L || (e.languages || []).some(l => l.key === "/languages/" + L)))
+      .map(fromOL).sort(pubFirst).slice(0, 4).forEach(add);
+  }
+  // 3. Google Books, when it answers
+  if (out.length < 4){
+    const q = isbn ? "isbn:" + isbn : `intitle:${T} inauthor:${A}`;
+    const g = await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=8&printType=books${b.lang ? "&langRestrict=" + b.lang : ""}`);
+    ((g && g.items) || []).map(it => { const v = it.volumeInfo || {}, img = (v.imageLinks || {}).thumbnail || "";
+      return { t: v.title, publisher: v.publisher, year: yearOf(v.publishedDate), isbn: ((v.industryIdentifiers || []).find(x => x.type === "ISBN_13") || {}).identifier,
+        cover: img.replace(/^http:/, "https:").replace(/&edge=curl/, ""), url: v.infoLink ? v.infoLink.replace(/^http:/, "https:") : "" }; })
+      .filter(c => c.t && (norm(c.t).includes(norm(T).slice(0, 8)) || norm(T).includes(norm(c.t).slice(0, 8)))).map(c => (delete c.t, c))
+      .sort(pubFirst).forEach(c => out.length < 5 && add(c));
+  }
+  return out.slice(0, 5);
+}
+async function lookForEditions(book){
+  if (!ownerOk) return;
+  const r0 = cloudRev; // the add itself is still saving
+  const list = await findEditions(book).catch(() => []);
+  if (!list.length) return;
+  for (let i = 0; i < 30 && cloudRev <= r0; i++) await new Promise(r => setTimeout(r, 500));
+  const live = DATA.books.concat(DATA.wishlist).find(x => x.uid === book.uid);
+  if (!live || live.edPick || live.cover || cloudRev <= r0) return;
+  live.edChoices = list;
+  cloudSave(() => renderPickList(), () => { delete live.edChoices; }, `Found ${list.length} real ${list.length === 1 ? "cover" : "covers"} for ${live.title}. Open the book to pick yours.`);
+}
+/* a cover photo that fails to load turns into our designed cover */
+window.ownSwap = img => { const box = img.closest(".cover"), own = box && box.dataset.own; if (own){ box.outerHTML = own; fitOwn($("#sheet")); } else img.remove(); };
 
 /* ---------------- Cloud (Firebase) ---------------- */
 const FIREBASE_CONFIG = {
@@ -700,7 +767,7 @@ function payload(){ return { books: DATA.books, wishlist: DATA.wishlist, elsewhe
    inside a transaction. If another device saved first, this save is refused and the
    page reloads the latest library instead of wiping the other change. */
 let cloudRev = 0;
-function cloudSave(onOk, onFail){
+function cloudSave(onOk, onFail, okMsg){
   if (!docRef || !cloudReady){ toast("Still connecting to the cloud. Try again in a moment.", true); onFail && onFail(); return false; }
   ensureUids();
   const base = cloudRev, body = payload();
@@ -709,7 +776,7 @@ function cloudSave(onOk, onFail){
     const cur = snap.exists ? (snap.data().rev || 0) : 0;
     if (cur !== base) throw { code: "stale" };
     t.set(docRef, Object.assign(body, { rev: base + 1 }));
-  }).then(() => { cloudRev = base + 1; toast("Saved to the cloud"); })
+  }).then(() => { cloudRev = base + 1; toast(okMsg || "Saved to the cloud"); })
     .catch(e => {
       onFail && onFail(); refresh();
       toast(e && e.code === "stale" ? "The library changed on another device. I loaded the latest copy, so please try again." : "Couldn't save (" + ((e && e.code) || "error") + ")", true);
@@ -723,7 +790,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 19";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 20";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -759,6 +826,7 @@ async function updateAuth(user){
   const owner = await isOwner(user); ownerOk = owner;
   document.body.classList.toggle("can-edit", owner);
   $$(".authlbl").forEach(l => l.textContent = owner ? "Signed in" : user ? "Wrong account" : "Sign in");
+  if (state.route === "reception") renderPickList();
 }
 function initFirebase(){
   if (typeof firebase === "undefined" || !firebase.initializeApp){
@@ -834,18 +902,20 @@ document.addEventListener("click", e => {
   }
   const pk = e.target.closest("[data-pick]"); if (pk){
     if (!document.body.classList.contains("can-edit")) return;
-    const c = ((window.LIB_EDITION_CHOICES || {})[pk.dataset.cu] || [])[+pk.dataset.pick]; if (!c) return;
-    const ids = pk.dataset.uids.split(","), items = DATA.books.concat(DATA.wishlist, DATA.elsewhere).filter(x => ids.includes(x.uid));
+    const all = DATA.books.concat(DATA.wishlist, DATA.elsewhere);
+    const c = (choicesFor(all.find(x => x.uid === pk.dataset.cu)) || [])[+pk.dataset.pick]; if (!c) return;
+    const ids = pk.dataset.uids.split(","), items = all.filter(x => ids.includes(x.uid));
     const old = items.map(x => ({ ...x }));
-    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : "Biblusi"; } });
+    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : /openlibrary/.test(c.url) ? "Open Library" : /google/.test(c.url) ? "Google Books" : "Biblusi"; } delete x.edWait; delete x.edChoices; });
     cloudSave(() => { toast("Edition saved"); closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
     return;
   }
   const ep = e.target.closest("[data-edpick]"); if (ep){
     if (!document.body.classList.contains("can-edit")) return;
-    const ids = ep.dataset.uids.split(","), items = DATA.books.filter(x => ids.includes(x.uid)), v = ep.dataset.edpick;
-    items.forEach(x => { x.edPick = v; });
-    cloudSave(() => { toast("Saved: this one gets our own cover"); }, () => items.forEach(x => { delete x.edPick; }));
+    const ids = ep.dataset.uids.split(","), items = DATA.books.concat(DATA.wishlist).filter(x => ids.includes(x.uid)), v = ep.dataset.edpick;
+    const old = items.map(x => ({ ...x }));
+    items.forEach(x => { x.edPick = v; delete x.edWait; delete x.edChoices; });
+    cloudSave(() => { toast("Saved: this one keeps our own cover"); const p = ep.closest("#sheet .pick"); if (p) p.remove(); renderPickList(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
     return;
   }
   const np = e.target.closest("[data-nopick]"); if (np){ const m = store.get("lib-nopick", {}); m[np.dataset.nopick] = 1; store.set("lib-nopick", m); np.closest(".pick").remove(); toast("Got it. Use Edit details to type yours in."); return; }
