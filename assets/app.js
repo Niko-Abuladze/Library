@@ -273,8 +273,14 @@ function choicesFor(b){
   if (!b || b.edPick || b.cover) return null;
   const C = window.LIB_EDITION_CHOICES || {};
   if (C[b.uid] && (b.edWait || !["publisher", "year", "translator", "isbn"].some(f => b[f]))) return C[b.uid];
-  return Array.isArray(b.edChoices) && b.edChoices.length ? b.edChoices : null;
+  const F = (window.LIB_FOUND || {})[b.uid], list = (Array.isArray(b.edChoices) ? b.edChoices : []).concat(F && Array.isArray(F.options) ? F.options : []);
+  const seen = new Set(), out = list.filter(c => c && c.cover && !seen.has(c.isbn || c.cover) && seen.add(c.isbn || c.cover));
+  return out.length ? out : null;
 }
+/* covers found in Georgian shops by the GitHub job (scripts/shop-covers.mjs), kept on the covers-data branch */
+window.LIB_FOUND = {};
+fetch("https://raw.githubusercontent.com/Niko-Abuladze/library/covers-data/found-covers.json?t=" + Math.floor(Date.now() / 60000))
+  .then(r => r.ok ? r.json() : {}).then(j => { if (j && typeof j === "object"){ window.LIB_FOUND = j; refresh(); if (state.route === "reception") renderPickList(); } }).catch(() => {});
 function pendingPicks(){
   const no = store.get("lib-nopick", {});
   return dedup(DATA.books.concat(DATA.wishlist)).filter(b => !no[b.uid] && choicesFor(b));
@@ -565,7 +571,7 @@ function bookSheet(id){
     <div class="pc">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'nocov'}))">` : `<span class="nocov"></span>`}<div><b>${esc([c.publisher, c.year].filter(Boolean).join(", ") || "Edition")}</b>${c.translator ? `<small>Translated by ${esc(c.translator)}</small>` : ""}${c.isbn ? `<small>ISBN ${esc(c.isbn)}</small>` : ""}
       <button class="btn" type="button" data-pick="${i}" data-uids="${esc(uids.join(","))}" data-cu="${esc(b.uid)}">This is mine</button></div></div>`).join("")}</div>
     <button class="linkish" type="button" data-edpick="none" data-uids="${esc(uids.join(","))}">${choices.length > 1 ? "None of these (keeps our cover)" : "No, keep our cover"}</button></div>`
-    : b.edWait && !b.edPick && !(ed && ed.cover) && src !== "penguin" ? `<p class="edwait owner">Real cover: still looking for your edition. Our cover stays until you pick one.</p>` : "";
+    : b.edWait && !b.edPick && !(ed && ed.cover) && src !== "penguin" ? `<p class="edwait owner">${(window.LIB_FOUND || {})[b.uid] ? "No real cover found in the shops for this edition. Our cover stays." : "Real cover: searching the shops for your edition, usually within 15 minutes. Our cover stays until you pick one."}</p>` : "";
   openSheet(`<div class="bk">${coverHTML}
     <div><h4>${esc(b.title)}</h4><div class="by">${esc(b.author || "Author unknown")}</div>${status}
     <dl class="facts">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("")}</dl></div></div>${pickHTML}${acts}`);
@@ -790,7 +796,7 @@ function applyCloud(d, fromServer){
   DATA.penguin = d.penguin || { classic: [], modern: [] };
   ensureUids();
   if (fromServer){ cloudReady = true; cloudRev = d.rev || 0; }
-  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 20";
+  $("#syncNote").textContent = (fromServer ? "Live from the cloud" : "Showing the saved copy") + " · version 21";
   $$(".dot").forEach(x => x.classList.toggle("live", fromServer || cloudReady));
   const fb = $("#f-go"); if (fb && cloudReady){ fb.disabled = false; fb.textContent = "Add to the library"; }
   refresh();
@@ -906,7 +912,7 @@ document.addEventListener("click", e => {
     const c = (choicesFor(all.find(x => x.uid === pk.dataset.cu)) || [])[+pk.dataset.pick]; if (!c) return;
     const ids = pk.dataset.uids.split(","), items = all.filter(x => ids.includes(x.uid));
     const old = items.map(x => ({ ...x }));
-    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : /openlibrary/.test(c.url) ? "Open Library" : /google/.test(c.url) ? "Google Books" : "Biblusi"; } delete x.edWait; delete x.edChoices; });
+    items.forEach(x => { for (const k of ["publisher", "year", "translator", "isbn", "cover", "pages", "binding"]) if (c[k]) x[k] = c[k]; if (c.url){ x.buyUrl = c.url; x.buyName = /penguin/.test(c.url) ? "Penguin" : /akti/.test(c.url) ? "Akti" : /palitral/.test(c.url) ? "Palitra L" : /openlibrary/.test(c.url) ? "Open Library" : /google/.test(c.url) ? "Google Books" : "Biblusi"; } delete x.edWait; delete x.edChoices; });
     cloudSave(() => { toast("Edition saved"); closeSheet(); refresh(); }, () => items.forEach((x, i) => { for (const f of Object.keys(x)) delete x[f]; Object.assign(x, old[i]); }));
     return;
   }

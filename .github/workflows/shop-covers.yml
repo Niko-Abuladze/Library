@@ -1,0 +1,47 @@
+# Searches Georgian shops (Biblusi, Palitra L) for real covers of books added with the site's form.
+# Writes found-covers.json on the covers-data branch; the site reads it and shows the options on the book card.
+name: Georgian shop covers
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_title:
+        description: "Test only: a title to search (writes nothing)"
+        required: false
+      test_author:
+        description: "Test only: its author"
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: shop-covers
+  cancel-in-progress: false
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Test search
+        if: ${{ github.event.inputs.test_title != '' }}
+        env:
+          T: ${{ github.event.inputs.test_title }}
+          A: ${{ github.event.inputs.test_author }}
+        run: node scripts/shop-covers.mjs --test "$T" "$A"
+      - name: Search new books
+        if: ${{ github.event.inputs.test_title == '' }}
+        run: |
+          if git fetch -q --depth 1 origin covers-data 2>/dev/null; then git show FETCH_HEAD:found-covers.json > found.json; else echo '{}' > found.json; fi
+          cp found.json before.json
+          node scripts/shop-covers.mjs found.json
+          if cmp -s found.json before.json; then echo "nothing new"; exit 0; fi
+          mkdir pub && cp found.json pub/found-covers.json && cd pub
+          git init -q && git checkout -q -b covers-data
+          git add found-covers.json
+          git -c user.name="library-covers" -c user.email="library-covers@users.noreply.github.com" commit -q -m "Covers found $(date -u +%F' '%H:%M)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}" covers-data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
